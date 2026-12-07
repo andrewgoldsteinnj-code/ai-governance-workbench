@@ -34,6 +34,9 @@ NUM="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
 # Cloud Run's URL for a new service is https://SERVICE-PROJECTNUMBER.REGION.run.app. The sign-in token must be
 # issued for exactly this address. It is checked against the real URL after the deploy.
 AUDIENCE="https://${SERVICE}-${NUM}.${REGION}.run.app"
+# `gcloud run services proxy` signs in as you, and a user's identity token carries gcloud's own client ID as its
+# audience (seen in Cloud Shell on 2026-12-07), not the service URL. Cloud Run has already checked the Invoker role.
+GCLOUD_AUD="618104708054-9r9s1c4alg36erliucho9t52n32n6dgq.apps.googleusercontent.com"
 
 echo "Enabling APIs (Cloud Run, Cloud Build, Artifact Registry)..."
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project "$PROJECT"
@@ -41,19 +44,19 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregi
 echo "Building and deploying (this takes a few minutes)..."
 gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" --source . \
   --no-allow-unauthenticated --min-instances 0 --max-instances 1 --memory 256Mi --cpu 1 \
-  --set-env-vars "^|^WORKBENCH_AUTH=googleiam|HOST=0.0.0.0|WORKBENCH_DB=/tmp/workbench.db|WORKBENCH_SEED_DEMO=1|WORKBENCH_SECOND_REVIEWER=${SECOND_REVIEWER}|WORKBENCH_REVIEWERS=${REVIEWERS}|WORKBENCH_AUDIENCE=${AUDIENCE}"
+  --set-env-vars "^|^WORKBENCH_AUTH=googleiam|HOST=0.0.0.0|WORKBENCH_DB=/tmp/workbench.db|WORKBENCH_SEED_DEMO=1|WORKBENCH_SECOND_REVIEWER=${SECOND_REVIEWER}|WORKBENCH_REVIEWERS=${REVIEWERS}|WORKBENCH_ALLOWED_USERS=${REVIEWERS},${USERS}|WORKBENCH_AUDIENCE=${AUDIENCE},${GCLOUD_AUD}"
 
 URL="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(status.url)')"
 if [ "$URL" != "$AUDIENCE" ]; then
   echo "Service URL is $URL, not the guessed $AUDIENCE. Updating the audience setting."
   gcloud run services update "$SERVICE" --project "$PROJECT" --region "$REGION" \
-    --update-env-vars "WORKBENCH_AUDIENCE=${URL}"
+    --update-env-vars "^|^WORKBENCH_AUDIENCE=${URL},${GCLOUD_AUD}"
 fi
 
 echo "Letting these accounts open the app (Cloud Run Invoker)..."
 for who in $(echo "$REVIEWERS,$USERS" | tr ',' ' '); do
   gcloud run services add-iam-policy-binding "$SERVICE" --project "$PROJECT" --region "$REGION" \
-    --member "user:${who}" --role roles/run.invoker -o none --quiet
+    --member "user:${who}" --role roles/run.invoker --quiet >/dev/null
 done
 
 echo

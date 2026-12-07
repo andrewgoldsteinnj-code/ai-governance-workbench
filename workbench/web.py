@@ -60,15 +60,21 @@ def tier_badge(tier: str | None) -> str:
 
 class Config:
     def __init__(self, mode: str, host: str, port: int, csrf_key: bytes, dev_user: str = "dev@example.test",
-                 audience: str = "", keys: GoogleKeys | None = None):
+                 audience: str = "", keys: GoogleKeys | None = None, allowed=()):
         if mode not in ("easyauth", "googleiam", "dev"):
             raise ValueError("WORKBENCH_AUTH must be easyauth, googleiam or dev")
         if mode == "dev" and host not in LOOPBACK:
             raise ValueError("dev sign-in is only allowed when bound to 127.0.0.1")
-        if mode == "googleiam" and not audience:
+        if mode == "googleiam" and not [a for a in audience.split(",") if a.strip()]:
             raise ValueError("WORKBENCH_AUDIENCE is required in googleiam mode (the service URL)")
+        # Who may sign in at all in googleiam mode, lower case. Empty means nobody, so it must be set.
+        self.allowed = frozenset(a.strip().lower() for a in allowed if "@" in a)
+        if mode == "googleiam" and not self.allowed:
+            raise ValueError("WORKBENCH_ALLOWED_USERS is required in googleiam mode (who may sign in)")
         self.mode, self.host, self.port, self.csrf_key, self.dev_user = mode, host, port, csrf_key, dev_user.lower()
-        self.audience, self.keys = audience, keys or GoogleKeys()
+        # One or more accepted token audiences, comma separated.
+        self.audience = tuple(a.strip() for a in audience.split(",") if a.strip())
+        self.keys = keys or GoogleKeys()
 
 
 def identity(cfg: Config, headers) -> tuple[str, str] | None:
@@ -82,12 +88,18 @@ def identity(cfg: Config, headers) -> tuple[str, str] | None:
     if cfg.mode == "googleiam":
         auth = headers.get("Authorization", "")
         if not auth.startswith("Bearer "):
+            print("sign-in refused: no bearer token on the request", file=sys.stderr, flush=True)
             return None
         try:
             email, sub = verify_id_token(auth[7:].strip(), cfg.audience, cfg.keys)
-        except TokenError:
+        except TokenError as err:
+            # The reason is a short fixed phrase from gauth, never the token itself.
+            print(f"sign-in refused: {err}", file=sys.stderr, flush=True)
             return None
-        return (email, sub) if USER_RE.match(email) else None
+        if not USER_RE.match(email) or email.lower() not in cfg.allowed:
+            print("sign-in refused: valid Google sign-in, but not on the allowlist", file=sys.stderr, flush=True)
+            return None
+        return email, sub
     name = headers.get("X-Dev-User") or cfg.dev_user
     if not USER_RE.match(name):
         return None

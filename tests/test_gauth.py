@@ -152,6 +152,25 @@ def test_a_loose_padding_block_is_refused(rsa):
     assert not gauth.rsa_pkcs1_sha256_ok(b"m", sig, n, e)
 
 
+def test_several_audiences_are_accepted_but_only_listed_ones(rsa, keys):
+    gcloud = "123-abc.apps.googleusercontent.com"
+    ok = sign(rsa, good(aud=gcloud))
+    assert gauth.verify_id_token(ok, (AUD, gcloud), keys, NOW)[0] == "rev@example.test"
+    assert gauth.verify_id_token(sign(rsa, good()), (AUD, gcloud), keys, NOW)[0] == "rev@example.test"
+    with pytest.raises(gauth.TokenError):
+        gauth.verify_id_token(sign(rsa, good(aud="other")), (AUD, gcloud), keys, NOW)
+    with pytest.raises(gauth.TokenError):
+        gauth.verify_id_token(ok, ("", None), keys, NOW)
+
+
+def test_config_splits_a_comma_separated_audience():
+    cfg = web.Config("googleiam", "0.0.0.0", 8080, b"k" * 32, audience=" https://a.example , x.apps.googleusercontent.com,",
+                     allowed=["a@example.test"])
+    assert cfg.audience == ("https://a.example", "x.apps.googleusercontent.com")
+    with pytest.raises(ValueError, match="WORKBENCH_AUDIENCE"):
+        web.Config("googleiam", "0.0.0.0", 8080, b"k" * 32, audience=" , ", allowed=["a@example.test"])
+
+
 def test_no_audience_means_nothing_passes(rsa, keys):
     with pytest.raises(gauth.TokenError):
         gauth.verify_id_token(sign(rsa, good()), "", keys, NOW)
@@ -175,12 +194,19 @@ def test_key_fetch_failure_fails_closed_and_is_not_retried_every_call():
 
 def test_googleiam_needs_an_audience():
     with pytest.raises(ValueError, match="WORKBENCH_AUDIENCE"):
-        web.Config("googleiam", "0.0.0.0", 8080, b"k" * 32)
+        web.Config("googleiam", "0.0.0.0", 8080, b"k" * 32, allowed=["a@example.test"])
+
+
+def test_googleiam_needs_an_allowlist():
+    for empty in ((), [""], [" ", ","]):
+        with pytest.raises(ValueError, match="WORKBENCH_ALLOWED_USERS"):
+            web.Config("googleiam", "0.0.0.0", 8080, b"k" * 32, audience=AUD, allowed=empty)
 
 
 def test_googleiam_sign_in_through_the_server(rsa, keys, tmp_path):
     import time
-    cfg = web.Config("googleiam", "127.0.0.1", 0, b"k" * 32, audience=AUD, keys=keys)
+    cfg = web.Config("googleiam", "127.0.0.1", 0, b"k" * 32, audience=AUD, keys=keys,
+                     allowed=["Rev@Example.test"])
     wb = Workbench(Store(str(tmp_path / "w.db")), {"rev@example.test"}, False)
     handler = type("H", (web.Handler,), {"wb": wb, "cfg": cfg})
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -196,6 +222,9 @@ def test_googleiam_sign_in_through_the_server(rsa, keys, tmp_path):
         status, html, _ = call(server, "GET", "/", headers={"Authorization": "Bearer " + tok})
         assert status == 200 and "rev@example.test (reviewer)" in html
         assert call(server, "GET", "/healthz")[0] == 200
+        # A real, valid Google sign-in for someone who is not listed is still refused.
+        stranger = sign(rsa, good(email="stranger@example.test", iat=now - 5, exp=now + 600))
+        assert call(server, "GET", "/", headers={"Authorization": "Bearer " + stranger})[0] == 401
     finally:
         server.shutdown()
         server.server_close()

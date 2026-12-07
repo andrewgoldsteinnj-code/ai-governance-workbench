@@ -1,7 +1,10 @@
 # Next
 
+- Make `deploy/gcp-cloudrun.sh` grant `roles/run.builder` to the compute account (it was granted by hand on the first run) or check for it first.
+- Try a deploy as `workbench-deployer` through impersonation, and trim its roles to what is really needed.
 - Run `deploy/gcp-cloudrun.sh` on Google Cloud, check sign-in through the proxy, and fix what it gets wrong (the proxy and the CSRF origin check are the likeliest). Check the Google ID token against a real token.
 - Get the signature check in `workbench/gauth.py` reviewed by someone who does crypto, or swap it for a vetted library (needs Andrew's OK).
+- Decide how to gate the Cloud Run URL: open it behind the app allowlist (after a security review of `gauth.py` and a test with a real token from the browser path) or keep it private. Rate limits are not built in; max one instance caps cost.
 - Durable storage on Google Cloud (Cloud SQL or Firestore). Costs money, so ask first.
 - Look at GPU or batch work (Cloud Run GPUs or jobs) once the trial is upgraded, if other models are wanted.
 - Finish the Azure run: get sign-in past the admin approval (or use a directory Andrew controls), then check `/whoami` and the demo data. Re-run the fixed script end to end on a clean group.
