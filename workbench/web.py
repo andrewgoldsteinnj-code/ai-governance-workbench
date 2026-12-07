@@ -84,10 +84,13 @@ def identity(cfg: Config, headers) -> tuple[str, str] | None:
     if cfg.mode == "googleiam":
         auth = headers.get("Authorization", "")
         if not auth.startswith("Bearer "):
+            print("sign-in refused: no bearer token on the request", file=sys.stderr, flush=True)
             return None
         try:
             email, sub = verify_id_token(auth[7:].strip(), cfg.audience, cfg.keys)
-        except TokenError:
+        except TokenError as err:
+            # The reason is a short fixed phrase from gauth, never the token itself.
+            print(f"sign-in refused: {err}", file=sys.stderr, flush=True)
             return None
         return (email, sub) if USER_RE.match(email) else None
     name = headers.get("X-Dev-User") or cfg.dev_user
