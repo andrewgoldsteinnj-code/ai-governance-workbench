@@ -48,3 +48,6 @@
 
 ## 2026-12-07: ready to publish
 - README tidied for a public audience (shorter checks section, stale deploy notes removed). Full history scanned with gitleaks before making the repo public: no leaks.
+
+## 2026-12-07: new clean repo
+- Recreated this repo from `main` only (DECISIONS D11). Old pull requests live in the private `ai-governance-workbench-archive`. Cloud Build re-pointed to this repo; this merge is the check that deploy on merge still works.
