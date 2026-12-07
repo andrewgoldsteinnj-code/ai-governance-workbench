@@ -1,0 +1,35 @@
+id,answer,note
+D1,partial,Opt-out exists but is not in the contract
+D2,partial,"7 days, not configurable"
+D3,yes,
+D4,yes,
+D5,partial,"Deletion on request, no written confirmation"
+M1,partial,"Models named, no change notice"
+M2,no,
+M3,no,
+M4,na,Scout does not make decisions about people
+M5,no,
+S1,yes,SOC 2 Type II
+S2,no,Direct injection only
+S3,yes,
+S4,yes,
+S5,unknown,No answer
+T1,partial,"List given, missing the send-email tool"
+T2,no,All tools on for every agent
+T3,no,
+T4,no,Shared mailbox credentials
+T5,no,
+L1,no,Only final messages are logged
+L2,partial,"7 day retention, CSV export only"
+L3,partial,"Best effort, not in the contract"
+L4,partial,
+L5,partial,"Admin can disable, only the business owner has admin"
+G1,yes,
+G2,unknown,
+G3,no,
+G4,partial,
+G5,partial,
+X1,yes,
+X2,partial,
+X3,unknown,
+X4,no,

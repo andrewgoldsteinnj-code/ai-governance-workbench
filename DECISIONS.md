@@ -1,0 +1,19 @@
+# Decisions
+
+## D1: its own repo, same secure template (Dec 7, chosen by Andrew)
+SHA-pinned Actions, read-only workflow token, CODEOWNERS, Dependabot, gitleaks, pytest Stop hook. main was seeded with one empty commit so the first PR has a base, as in the other repos.
+
+## D2: tier rules (Dec 7)
+Inherent tier: the highest of the data class level (public 0, internal 1, customer 2, employee 2, regulated 3) and the autonomy level (answers only 0, reads 1, acts with approval 2, acts alone 3), plus 1 if the whole company will use it. 0 to 1 is Low, 2 is Medium, 3 or more is High. The final tier is the higher of that and the vendor questionnaire tier, and any unmet hard stop forces High. Small enough to explain in one breath. Not calibrated against real reviews.
+
+## D3: separation of duties (Dec 7)
+A requester can't assess or decide their own request. A High tier request needs risk acceptance in writing, and a different reviewer to approve it than the one who assessed it. The second rule can be switched off with WORKBENCH_SECOND_REVIEWER=0 for a one-person demo, and the Azure script does that when only one reviewer is listed.
+
+## D4: vendored scorer (Dec 7)
+The questionnaire and scorer are copied from ai-vendor-risk, with the commit named at the top of the file, so this repo has no dependency on another repo at runtime. Changes are made in ai-vendor-risk and copied over.
+
+## D5: App Service Free plan, not Container Apps (Dec 7)
+The earlier plan named Container Apps with Key Vault and private endpoints. Checked on Dec 7: the Free plan costs nothing, supports Python on Linux and sign-in, and keeps files in /home between restarts. Container Apps needs a container registry (a monthly cost) and has no persistent disk without extra storage. So v0.1 drops Key Vault (there is no secret to keep: the form tokens are generated at startup and the sign-in secret lives in an app setting) and private endpoints (not available on Free, and they cost money). Both are in NEXT.md for a paid version.
+
+## D6: tamper-evident, not tamper-proof (Dec 7)
+The audit log chains hashes. It catches edits and middle deletions. It doesn't stop a full rewrite, and the README says so.
