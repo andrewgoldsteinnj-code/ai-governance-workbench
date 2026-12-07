@@ -14,8 +14,8 @@ SUFFIX="${RANDOM}${RANDOM}"
 APP="${APP:-aiwb-${SUFFIX}}"          # must be unique across Azure
 RG="${RG:-rg-ai-workbench}"
 PLAN="${PLAN:-plan-ai-workbench}"
-LOCATION="${LOCATION:-eastus}"
-RUNTIME="${RUNTIME:-PYTHON:3.12}"
+LOCATION="${LOCATION:-swedencentral}"
+RUNTIME="${RUNTIME:-PYTHON|3.12}"
 
 echo "Subscription this will use:"
 az account show --query "{name:name, id:id, state:state}" -o table
@@ -27,7 +27,7 @@ read -r -p 'Have you created a $10 budget alert in Cost Management (docs/azure-s
 read -r -p "Use the subscription above? Type yes to continue: " ok
 [ "$ok" = "yes" ] || { echo "Run 'az account set --subscription <id>' and try again."; exit 1; }
 
-if ! az webapp list-runtimes --os linux -o tsv | grep -qx "$RUNTIME"; then
+if ! az webapp list-runtimes --os linux -o tsv | cut -f1 | grep -qxF "$RUNTIME"; then
   echo "Runtime $RUNTIME isn't offered. Pick one from this list and set RUNTIME=...:"
   az webapp list-runtimes --os linux -o tsv | grep -i python || true
   exit 1
@@ -61,13 +61,19 @@ HOST_NAME="$(az webapp show -g "$RG" -n "$APP" --query defaultHostName -o tsv)"
 CLIENT_ID="$(az ad app create --display-name "$APP" --sign-in-audience AzureADMyOrg \
   --web-redirect-uris "https://${HOST_NAME}/.auth/login/aad/callback" \
   --enable-id-token-issuance true --query appId -o tsv)"
-# The secret goes straight into the app setting. It is never printed or written to a file.
-SECRET="$(az ad app credential reset --id "$CLIENT_ID" --years 1 --query password -o tsv)"
-az webapp auth update -g "$RG" -n "$APP" --enabled true --action RedirectToLoginPage \
-  --redirect-provider azureactivedirectory --require-https true -o none
-az webapp auth microsoft update -g "$RG" -n "$APP" --client-id "$CLIENT_ID" --client-secret "$SECRET" \
-  --issuer "https://login.microsoftonline.com/${TENANT}/v2.0" --yes -o none
+# The secret goes straight into an app setting. It is never printed or written to a file.
+SECRET="$(az ad app credential reset --id "$CLIENT_ID" --years 1 --query password -o tsv 2>/dev/null)"
+az webapp config appsettings set -g "$RG" -n "$APP" -o none \
+  --settings "MICROSOFT_PROVIDER_AUTHENTICATION_SECRET=$SECRET"
 unset SECRET
+# The sign-in settings are written as one auth v2 document. The older per-flag commands
+# (az webapp auth update --action ...) fail on a new app, so this does not use them.
+AUTH_JSON="$(mktemp)"
+python3 -c "import json,sys;t,c=sys.argv[1:3];json.dump({'platform':{'enabled':True},'globalValidation':{'requireAuthentication':True,'unauthenticatedClientAction':'RedirectToLoginPage','redirectToProvider':'azureactivedirectory'},'identityProviders':{'azureActiveDirectory':{'enabled':True,'registration':{'openIdIssuer':'https://login.microsoftonline.com/'+t+'/v2.0','clientId':c,'clientSecretSettingName':'MICROSOFT_PROVIDER_AUTHENTICATION_SECRET'}}},'login':{'tokenStore':{'enabled':False}},'httpSettings':{'requireHttps':True}},open(sys.argv[3],'w'))" "$TENANT" "$CLIENT_ID" "$AUTH_JSON"
+az extension add --name authV2 --only-show-errors
+az webapp auth config-version upgrade -g "$RG" -n "$APP" -o none
+az webapp auth set -g "$RG" -n "$APP" --body "@$AUTH_JSON" -o none
+rm -f "$AUTH_JSON"
 
 echo "Deploying the code..."
 rm -f /tmp/workbench-app.zip

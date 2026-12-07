@@ -48,6 +48,14 @@ It asks you to confirm the budget and the subscription, then creates one resourc
 ## After the first 30 days
 The credit expires. Either delete everything (`az group delete -n rg-ai-workbench --yes --no-wait`) or upgrade to pay-as-you-go to keep the free services, with the budget alert already in place. Decide on day 25, not day 31.
 
+## Things that went wrong on the first real run (Dec 7)
+- Azure for Students only allows a short list of regions. East US was refused with a policy error, so the script's default region was changed. North Central US then failed because the student subscription had 0 free-plan (F1) instances there, so the working run used `LOCATION=swedencentral`. Check the list with `az policy assignment list --query "[].parameters.listOfAllowedLocations.value"` and set `LOCATION=` if yours differs.
+- The runtime name check failed because the CLI prints names like `PYTHON|3.12`, not `PYTHON:3.12`. Fixed in the script.
+- The first deploy leaves an empty resource group behind if the plan step fails. Delete it with `az group delete -n rg-ai-workbench --yes` before running again with a different region.
+- The sign-in step used `az webapp auth update --action RedirectToLoginPage`, which the CLI rejects on a new app. The script now writes one auth v2 settings file and applies it with the `authV2` CLI extension, and the app secret goes into an app setting, not a command argument.
+- Sign-in then stopped at "Approval required": the college tenant does not let ordinary users consent to a new app, so a tenant admin has to approve it, or the app has to live in a directory you control.
+- A new subscription has to register the `Microsoft.Web` provider on first use. It happens by itself and can take a few minutes.
+
 ## Known limits of this setup
 - The data (a SQLite file in `/home/data`) lives on App Service's shared file storage. It survives restarts, but SQLite on network storage can hit locking problems under heavy use. This is a single-user demo, not a production database.
 - Free plan: no custom domain with TLS, no Always On, no private networking, one instance.
