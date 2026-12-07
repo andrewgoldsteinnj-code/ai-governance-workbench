@@ -7,3 +7,5 @@ __pycache__/
 *.db
 *.db-journal
 *.zip
+demo/build/audio/
+demo/build/timeline.json
