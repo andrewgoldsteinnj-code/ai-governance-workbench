@@ -102,12 +102,21 @@ aws lambda add-permission --function-name "$NAME" --statement-id url-invoke-func
   --action lambda:InvokeFunction --invoked-via-function-url >/dev/null
 
 echo "Creating the sign-in app client (no client secret; the app uses PKCE)..."
-CLIENT_ID="$(aws cognito-idp create-user-pool-client --user-pool-id "$POOL_ID" --client-name "$NAME" \
-  --no-generate-secret --allowed-o-auth-flows-user-pool-client --allowed-o-auth-flows code \
-  --allowed-o-auth-scopes openid email --supported-identity-providers COGNITO \
-  --callback-urls "${URL}/auth/callback" --logout-urls "${URL}/auth/signed-out" \
-  --explicit-auth-flows ALLOW_REFRESH_TOKEN_AUTH --prevent-user-existence-errors ENABLED \
-  --id-token-validity 60 --access-token-validity 60 --token-validity-units IdToken=minutes,AccessToken=minutes \
+# The settings go in a JSON file: AWS CLI v1 treats any argument that starts with https:// as a URL to download
+# (found by a run against moto), so the callback URLs cannot be passed as plain arguments.
+URL="$URL" POOL_ID="$POOL_ID" NAME="$NAME" python3 - "$WORK/client.json" <<'PY'
+import json, os, sys
+e = os.environ
+with open(sys.argv[1], "w") as f:
+    json.dump({"UserPoolId": e["POOL_ID"], "ClientName": e["NAME"], "GenerateSecret": False,
+               "AllowedOAuthFlowsUserPoolClient": True, "AllowedOAuthFlows": ["code"],
+               "AllowedOAuthScopes": ["openid", "email"], "SupportedIdentityProviders": ["COGNITO"],
+               "CallbackURLs": [e["URL"] + "/auth/callback"], "LogoutURLs": [e["URL"] + "/auth/signed-out"],
+               "ExplicitAuthFlows": ["ALLOW_REFRESH_TOKEN_AUTH"], "PreventUserExistenceErrors": "ENABLED",
+               "IdTokenValidity": 60, "AccessTokenValidity": 60,
+               "TokenValidityUnits": {"IdToken": "minutes", "AccessToken": "minutes"}}, f)
+PY
+CLIENT_ID="$(aws cognito-idp create-user-pool-client --cli-input-json "file://$WORK/client.json" \
   --query UserPoolClient.ClientId --output text)"
 
 echo "Setting the app's settings (the form-signing key is made here and never printed)..."
@@ -151,6 +160,12 @@ aws logs put-retention-policy --log-group-name "/aws/lambda/$NAME" --retention-i
 if [ "$HOME_CODE" = 200 ] || [ "$AUDIT_CODE" = 200 ] || [ "$POST_CODE" = 200 ] || [ "$POST_CODE" = 303 ]; then
   echo "STOP: a page answered without sign-in. Remove the URL now:"
   echo "  aws lambda delete-function-url-config --function-name $NAME"
+  exit 1
+fi
+if [ "$HEALTH" != 200 ] || [ "$HOME_CODE" != 303 ] || [ "$AUDIT_CODE" != 303 ] || [ "$POST_CODE" != 401 ]; then
+  # Not an open page, but not the answers expected either (a run against a simulator ends here too).
+  echo "Could not confirm the sign-in gate: the answers above are not the expected ones. Check the function's"
+  echo "logs in CloudWatch before using it, and tell Claude what they say."
   exit 1
 fi
 

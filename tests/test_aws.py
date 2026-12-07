@@ -252,7 +252,9 @@ def test_bad_cognito_settings_are_refused(tmp_path, change, match):
 
 def test_cognito_token_checks_directly(rsa, keys):  # noqa: F811
     assert gauth.verify_cognito_token(sign(rsa, claims()), ISSUER, CLIENT, keys, NOW) == (REV, "s-" + REV)
-    for bad in (claims(token_use=None), claims(iss=ISSUER + "x"), claims(aud=[CLIENT])):
+    assert gauth.verify_cognito_token(sign(rsa, claims(email_verified="true")), ISSUER, CLIENT, keys, NOW)[0] == REV
+    for bad in (claims(token_use=None), claims(iss=ISSUER + "x"), claims(aud=[CLIENT]), claims(email_verified=None),
+                claims(email_verified="True"), claims(email_verified="false"), claims(email_verified=1)):
         with pytest.raises(gauth.TokenError):
             gauth.verify_cognito_token(sign(rsa, bad), ISSUER, CLIENT, keys, NOW)
     with pytest.raises(gauth.TokenError):
@@ -269,12 +271,13 @@ def test_deploy_script_parses_and_keeps_the_gates():
 def test_deploy_script_locks_down_sign_in_and_cost():
     assert "AllowAdminCreateUserOnly=true" in SCRIPT          # nobody can sign themselves up
     assert "--user-pool-tier LITE" in SCRIPT                   # the plan with a free tier and the classic page
-    assert "--no-generate-secret" in SCRIPT                    # no client secret to store anywhere
+    assert '"GenerateSecret": False' in SCRIPT                 # no client secret to store anywhere
     assert "--reserved-concurrent-executions 1" in SCRIPT      # one copy at most
     assert "--invoked-via-function-url" in SCRIPT              # InvokeFunction only through the URL
     assert "AWSLambdaBasicExecutionRole" in SCRIPT and "AdministratorAccess" not in SCRIPT
     assert "secrets.token_hex(32)" in SCRIPT                   # CSRF key made at deploy time
     assert "want 303" in SCRIPT and "STOP: a page answered without sign-in" in SCRIPT
+    assert "Could not confirm the sign-in gate" in SCRIPT        # unexpected answers fail the run too
     for costly in ("elbv2", "create-nat-gateway", "rds ", "--user-pool-tier PLUS", "provisioned-concurrency"):
         assert costly not in SCRIPT
 

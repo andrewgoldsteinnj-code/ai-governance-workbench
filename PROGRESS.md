@@ -54,3 +54,6 @@
 
 ## 2026-12-07: AWS option (script and guide, not run)
 - Added a `cognito` sign-in mode (`workbench/web.py`), Cognito token checks (`workbench/gauth.py`), a Lambda entry point (`workbench/aws_lambda.py`), `deploy/aws-lambda.sh` and `docs/aws-setup.md` (DECISIONS D12). `tests/test_aws.py` covers the sign-in flow, cookies, allowlist, CSRF and origin checks through fake Lambda events, and reads the script for its gates. Nothing was created on AWS.
+
+## 2026-12-07: AWS script run against the moto simulator
+- Ran `deploy/aws-lambda.sh` against a local moto server in a throwaway environment (moto is not a repo dependency). Fixed the app client step for AWS CLI v1, which downloads `https://` arguments; made the final check fail on any unexpected answer; accepted the exact string `"true"` for Cognito's `email_verified`. Added `tests/test_aws_moto.py`, skipped unless moto is installed. Details in docs/aws-setup.md.

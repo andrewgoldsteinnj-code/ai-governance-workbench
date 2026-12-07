@@ -31,7 +31,7 @@ See [docs/azure-setup.md](docs/azure-setup.md). It uses the App Service Free pla
 See [docs/gcp-setup.md](docs/gcp-setup.md). A private Cloud Run service with Google sign-in: the app verifies Google's ID token itself, using only the standard library. Written after Azure sign-in was blocked by the college tenant. Running since 2026-12-07 as a private service that only listed Google accounts can open; anonymous callers get 403 from Google. Each merge to main is tested and deployed by Cloud Build. Signed-in pages are checked only as far as the notes in the guide say.
 
 ## Run it on AWS
-See [docs/aws-setup.md](docs/aws-setup.md). One Lambda function with a function URL, and an Amazon Cognito user pool for sign-in with self sign-up turned off. The app runs the sign-in itself (code flow with PKCE, no client secret) and checks the Cognito ID token on every request, plus its own allowlist. Written on 2026-12-07 and **not yet run against a real AWS account**; the sign-in flow and the Lambda entry point are tested locally with fake events.
+See [docs/aws-setup.md](docs/aws-setup.md). One Lambda function with a function URL, and an Amazon Cognito user pool for sign-in with self sign-up turned off. The app runs the sign-in itself (code flow with PKCE, no client secret) and checks the Cognito ID token on every request, plus its own allowlist. Written on 2026-12-07 and **not yet run against a real AWS account**. The sign-in flow and the Lambda entry point are tested with fake events, and the script was run end to end against the moto simulator (see the guide for what that does and doesn't prove).
 
 ## How it's built
 | Path | What it is |
