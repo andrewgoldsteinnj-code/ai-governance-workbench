@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = [p for p in ROOT.rglob("*.md") if ".git" not in p.parts and ".pytest_cache" not in p.parts]
-TEXT_FILES = DOCS + list((ROOT / "workbench").glob("*.py")) + [ROOT / "deploy" / "azure-appservice.sh"]
+TEXT_FILES = DOCS + list((ROOT / "workbench").glob("*.py")) + [ROOT / "deploy" / "azure-appservice.sh", ROOT / "deploy" / "gcp-cloudrun.sh"]
 
 
 def test_no_em_dashes():
@@ -74,3 +74,34 @@ def test_setup_guide_covers_the_budget_before_the_script():
     text = (ROOT / "docs" / "azure-setup.md").read_text()
     assert text.index("Step 2: set the $10 budget") < text.index("Step 4: run the script")
     assert "doesn't stop it" in text
+
+
+GCP = ROOT / "deploy" / "gcp-cloudrun.sh"
+
+
+def test_gcp_script_is_private_capped_and_gated():
+    text = GCP.read_text()
+    assert "--no-allow-unauthenticated" in text and "--allow-unauthenticated" not in text.replace("--no-allow-unauthenticated", "")
+    assert "--max-instances 1" in text and "--min-instances 0" in text
+    assert "set -euo pipefail" in text
+    assert text.index("budget alert") < text.index("gcloud services enable") < text.index("gcloud run deploy")
+    assert '[ "$ok" = "yes" ]' in text
+    assert "allUsers" not in text and "allAuthenticatedUsers" not in text
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="bash not available")
+def test_gcp_script_parses():
+    assert subprocess.run(["bash", "-n", str(GCP)], capture_output=True).returncode == 0
+
+
+def test_gcp_guide_says_untested_and_budget_first():
+    text = (ROOT / "docs" / "gcp-setup.md").read_text()
+    assert "not been run against a real Google Cloud project" in text
+    assert text.index("Step 2: set the $10 budget") < text.index("Step 4: run the script")
+    assert "doesn't stop it" in text
+
+
+def test_dockerfile_runs_as_a_non_root_user_with_no_secrets():
+    text = (ROOT / "Dockerfile").read_text()
+    assert "USER app" in text and "COPY workbench" in text
+    assert not re.search(r"(?im)^(ENV|ARG)\s+\w*(SECRET|TOKEN|KEY|PASSWORD)", text)

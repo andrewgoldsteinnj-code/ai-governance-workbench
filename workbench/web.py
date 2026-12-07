@@ -1,7 +1,8 @@
 """The web layer: sign-in identity, CSRF, routing and server-rendered pages.
 
 No framework. Identity comes from Azure App Service sign-in headers (easyauth
-mode) or, for local use only, from an environment variable (dev mode).
+mode), from a Google-signed ID token checked here (googleiam mode, for Cloud
+Run) or, for local use only, from an environment variable (dev mode).
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlsplit
 
 from . import risk
+from .gauth import GoogleKeys, TokenError, verify_id_token
 from .core import ANSWERS, PolicyError, Workbench
 
 MAX_BODY = 128 * 1024
@@ -57,12 +59,16 @@ def tier_badge(tier: str | None) -> str:
 
 
 class Config:
-    def __init__(self, mode: str, host: str, port: int, csrf_key: bytes, dev_user: str = "dev@example.test"):
-        if mode not in ("easyauth", "dev"):
-            raise ValueError("WORKBENCH_AUTH must be easyauth or dev")
+    def __init__(self, mode: str, host: str, port: int, csrf_key: bytes, dev_user: str = "dev@example.test",
+                 audience: str = "", keys: GoogleKeys | None = None):
+        if mode not in ("easyauth", "googleiam", "dev"):
+            raise ValueError("WORKBENCH_AUTH must be easyauth, googleiam or dev")
         if mode == "dev" and host not in LOOPBACK:
             raise ValueError("dev sign-in is only allowed when bound to 127.0.0.1")
+        if mode == "googleiam" and not audience:
+            raise ValueError("WORKBENCH_AUDIENCE is required in googleiam mode (the service URL)")
         self.mode, self.host, self.port, self.csrf_key, self.dev_user = mode, host, port, csrf_key, dev_user.lower()
+        self.audience, self.keys = audience, keys or GoogleKeys()
 
 
 def identity(cfg: Config, headers) -> tuple[str, str] | None:
@@ -73,6 +79,15 @@ def identity(cfg: Config, headers) -> tuple[str, str] | None:
         if not name or not pid or not USER_RE.match(name):
             return None
         return name.lower(), pid
+    if cfg.mode == "googleiam":
+        auth = headers.get("Authorization", "")
+        if not auth.startswith("Bearer "):
+            return None
+        try:
+            email, sub = verify_id_token(auth[7:].strip(), cfg.audience, cfg.keys)
+        except TokenError:
+            return None
+        return (email, sub) if USER_RE.match(email) else None
     name = headers.get("X-Dev-User") or cfg.dev_user
     if not USER_RE.match(name):
         return None
