@@ -138,7 +138,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- plumbing -------------------------------------------------------
     def log_message(self, fmt, *args):  # method, path and status only; never bodies
-        sys.stderr.write("%s %s\n" % (self.command, self.path.split("?")[0]))
+        # repr() escapes control characters so a request cannot write fake lines into the log.
+        sys.stderr.write("%s %s\n" % (repr(self.command)[1:-1], repr(self.path.split("?")[0])[1:-1]))
 
     def send(self, status: int, body: str, ctype: str = "text/html; charset=utf-8", extra: dict | None = None):
         data = body.encode("utf-8")

@@ -228,3 +228,29 @@ def test_googleiam_sign_in_through_the_server(rsa, keys, tmp_path):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_odd_claim_types_are_refused_not_crashed(rsa, keys):
+    for over in ({"aud": [AUD]}, {"iss": ["https://accounts.google.com"]}, {"aud": {"a": 1}}):
+        with pytest.raises(gauth.TokenError):
+            gauth.verify_id_token(sign(rsa, good(**over)), AUD, keys, NOW)
+
+
+def test_nan_and_infinite_times_are_refused(rsa, keys):
+    for over in ({"exp": float("nan")}, {"exp": float("inf")}, {"iat": float("nan")}):
+        with pytest.raises(gauth.TokenError):
+            gauth.verify_id_token(sign(rsa, good(**over)), AUD, keys, NOW)
+
+
+def test_look_alike_unicode_email_is_refused(rsa, keys):
+    kelvin = "\u212aim@x.com"  # the Kelvin sign lower-cases to a plain k
+    with pytest.raises(gauth.TokenError):
+        gauth.verify_id_token(sign(rsa, good(email=kelvin)), AUD, keys, NOW)
+
+
+def test_request_log_escapes_control_characters(capsys):
+    h = web.Handler.__new__(web.Handler)
+    h.command, h.path = "GET", "/a\x1b[31m\tb?x=1"
+    h.log_message("%s")
+    err = capsys.readouterr().err
+    assert "\x1b" not in err and "\t" not in err.replace("\\t", "") and err.count("\n") == 1
