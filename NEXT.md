@@ -1,10 +1,14 @@
 # Next
 
+- Run `deploy/gcp-cloudbuild-setup.sh` and the first approved build; fix what the role list gets wrong (D8).
+- Once GitHub Actions billing works, switch deploys to Actions with Workload Identity Federation (no stored secret), and retire the Cloud Build GitHub connection.
+- Pin the base images in `Dockerfile` and `cloudbuild.yaml` by digest.
+- Optional: a read-only Cloud Run MCP connector (`run.readonly` scope) so Claude can check service status without a deploy right.
 - Make `deploy/gcp-cloudrun.sh` grant `roles/run.builder` to the compute account (it was granted by hand on the first run) or check for it first.
 - Try a deploy as `workbench-deployer` through impersonation, and trim its roles to what is really needed.
 - Run `deploy/gcp-cloudrun.sh` on Google Cloud, check sign-in through the proxy, and fix what it gets wrong (the proxy and the CSRF origin check are the likeliest). Check the Google ID token against a real token.
 - Get the signature check in `workbench/gauth.py` reviewed by someone who does crypto, or swap it for a vetted library (needs Andrew's OK).
-- Decide how to gate the Cloud Run URL: open it behind the app allowlist (after a security review of `gauth.py` and a test with a real token from the browser path) or keep it private. Rate limits are not built in; max one instance caps cost.
+- Still open (kept private on Dec 7): decide how to gate the Cloud Run URL: open it behind the app allowlist (after a security review of `gauth.py` and a test with a real token from the browser path) or keep it private. Rate limits are not built in; max one instance caps cost.
 - From the Dec 7 independent review of the token code (all low, none bypass the gate): expire cached Google keys after about an hour; bind the allowlist to the Google subject (`sub`) on first sign-in, so a reassigned mailbox does not inherit access; pin the expected Host for the origin check (a DNS rebinding page could otherwise reach the local proxy); refuse `|` and `*` in REVIEWERS and USERS in the deploy script.
 - Durable storage on Google Cloud (Cloud SQL or Firestore). Costs money, so ask first.
 - Look at GPU or batch work (Cloud Run GPUs or jobs) once the trial is upgraded, if other models are wanted.

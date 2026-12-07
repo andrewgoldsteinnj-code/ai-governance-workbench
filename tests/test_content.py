@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = [p for p in ROOT.rglob("*.md") if ".git" not in p.parts and ".pytest_cache" not in p.parts]
-TEXT_FILES = DOCS + list((ROOT / "workbench").glob("*.py")) + [ROOT / "deploy" / "azure-appservice.sh", ROOT / "deploy" / "gcp-cloudrun.sh"]
+TEXT_FILES = DOCS + list((ROOT / "workbench").glob("*.py")) + list((ROOT / "deploy").glob("*")) + [ROOT / "cloudbuild.yaml"]
 
 
 def test_no_em_dashes():

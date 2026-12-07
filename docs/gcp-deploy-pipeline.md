@@ -1,0 +1,51 @@
+# Deploy on merge with Cloud Build (DECISIONS D8)
+
+Researched and written by Claude on 2026-12-07. **Not yet run on Google Cloud.** The scripts were checked with `bash -n` and the guard with tests that fake `gcloud` (`tests/test_cloudbuild.py`). If a command fails, tell Claude what it printed.
+
+## The question
+How can Claude get changes onto the Cloud Run service without anyone pasting a key, a token or a password into a chat or a file?
+
+## Three routes looked at
+
+**1. Google's Cloud Run MCP server.** Google runs one at `https://run.googleapis.com/mcp` ([guide](https://docs.cloud.google.com/run/docs/use-cloud-run-mcp)). It signs in with OAuth and IAM, and does not accept API keys. Its tools list and describe services and deploy from an image, a source archive or inline files. To use it from Claude you would make an OAuth client in the project and add a custom connector to your Claude account. Calls would run as *you* (an Owner), limited by the OAuth scope (`run` or `run.readonly`) and the `roles/mcp.toolUser` role. Good for a read-only status view later. Not chosen for deploys: it acts with your own identity, it skips the review and merge step, and I could not confirm how Claude's connector handles Google's redirect address.
+
+**2. Google's skills repo** ([google/skills](https://github.com/google/skills)). Read `cloud-run-basics`, `google-cicd-deploy` and `google-cloud-recipe-auth`. They are guidance, not access. They agree with this plan: no service account keys, impersonation for people, Workload Identity Federation for outside systems, and the role list for image deploys. Two things to know before installing them: they tell an agent to tag every `gcloud` command with a usage label (the skill and version only, no user data, and you can ask for it to be left off), and `cloud-run-basics` recommends `--no-invoker-iam-check` for public services. That flag makes a service public without an `allUsers` entry, so the guard below checks for it too.
+
+**3. GitHub as the deployer.** Two ways:
+- *GitHub Actions with Workload Identity Federation.* No stored secret at all: GitHub's signed job token is swapped for a one-hour Google token. The cleanest. But Actions jobs on this account do not start ("recent account payments have failed or your spending limit needs to be increased"), so it cannot run until that is fixed on GitHub.
+- *A Cloud Build trigger connected to the repo.* Google watches the repo and runs `cloudbuild.yaml` in your project, on your credits. You approve the Cloud Build GitHub App in your browser, and Google keeps the GitHub token it gets in Secret Manager in your project ([how the connection works](https://docs.cloud.google.com/build/docs/automating-builds/github/connect-repo-github)). Builds get 2,500 free build-minutes a month at the default size ([pricing](https://cloud.google.com/build/pricing)). No Google credential ever goes to GitHub or to Claude.
+
+## Choice: Cloud Build trigger, with your approval on every deploy
+- Claude never holds a Google credential. Claude opens a PR, Andrew merges, Andrew approves the build, Google deploys.
+- It works today, without the GitHub billing fix.
+- It keeps the rule that Andrew reviews and merges every change, and adds a second human gate on Google's side.
+- Trade-off: one stored secret exists (the GitHub App token), held by Google in your project and read only by Google's Cloud Build agent. The Actions route has none, and is the move once GitHub billing is fixed (NEXT.md).
+
+## Improvements found while planning, and built in
+- **Approval on every build.** This repo is private on GitHub's free plan, so `main` cannot be protected (GitHub answers "Upgrade to GitHub Pro"). Anyone with write access, including Claude's GitHub access, could push to `main`. With `--require-approval` nothing deploys until you click Approve in Google Cloud.
+- **Guard before and after the deploy** (`deploy/cloudbuild-guard.sh`, `deploy/cloudbuild_guard.py`). Refuses if the service is public (an `allUsers` or `allAuthenticatedUsers` entry, or the Invoker check turned off), is not in `googleiam` mode, has an empty allowlist, or allows more than one instance. It never creates a service.
+- **Code only.** The deploy step sets the image and `--max-instances=1`. It does not touch settings, the allowlist or who may open the app, so no emails sit in the repo or the trigger.
+- **Least privilege.** `workbench-ci` gets Cloud Run Developer on this one service (it can update the service but cannot change who may call it), Artifact Registry Writer on one repository, Service Account User on the service's own identity, and log writing. No keys, no Owner or Editor, and its roles do not expire, unlike `workbench-deployer`'s.
+- **Tests before deploy**, the image tagged with the commit, and an image cleanup policy (keep the newest 5, delete older than 14 days) so storage stays near zero.
+
+## Steps (you, in Cloud Shell)
+1. Merge this PR, then get the new code into Cloud Shell (`git pull`, or upload as before).
+2. Run `bash deploy/gcp-cloudbuild-setup.sh`. It asks about the budget alert and the project, then creates the pieces above. During the GitHub step, open the link it prints, authorize the Cloud Build GitHub App, and choose **Only select repositories** with just this repo.
+3. Start the first run: `gcloud builds triggers run workbench-deploy-main --region us-central1 --branch main`. Approve it in the console (the script prints the link).
+4. If it fails, send Claude the step name and the error. If the deploy step says permission denied, grant `roles/run.developer` on the project instead of the one service (a wider grant), and tell Claude.
+
+## Risks and limits
+- Not run on a real project. The role list follows Google's docs and skills, not a test.
+- The base images (`python:3.12-slim`, Google's builder images) are pulled by tag, not pinned by digest.
+- The approval click is only as good as what you look at: check the commit in the build's details before approving.
+- The trigger's GitHub token in Secret Manager can read the repos you allowed the app to see.
+
+## Take it down
+```
+gcloud builds triggers delete workbench-deploy-main --region us-central1
+gcloud builds repositories delete ai-governance-workbench --connection workbench-github --region us-central1
+gcloud builds connections delete workbench-github --region us-central1
+gcloud artifacts repositories delete workbench --location us-central1
+gcloud iam service-accounts delete workbench-ci@PROJECT_ID.iam.gserviceaccount.com
+```
+Then delete the GitHub token secret the connection made (`gcloud secrets list` shows it) and uninstall the Cloud Build GitHub App on GitHub (Settings, Applications). Deleting the service account also drops its role grants.
