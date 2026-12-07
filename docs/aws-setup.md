@@ -1,6 +1,6 @@
 # Putting the workbench on AWS
 
-You run these steps. Claude wrote `deploy/aws-lambda.sh` on 2026-12-07 but has **not run it against a real AWS account**, so expect to fix something on the first run. The app's Cognito sign-in, the Lambda entry point and the script's settings are covered by `tests/test_aws.py`, which uses a throwaway signing key and fake events, not AWS. If a command fails, tell Claude what it printed.
+You run these steps. Claude wrote `deploy/aws-lambda.sh` on 2026-12-07 and ran it against a local simulator (below), but has **not run it against a real AWS account**, so expect to fix something on the first run. The app's Cognito sign-in, the Lambda entry point and the script's settings are covered by `tests/test_aws.py`, which uses a throwaway signing key and fake events, not AWS. If a command fails, tell Claude what it printed.
 
 ## What you get
 - **One Lambda function** running the same app code, on Python 3.13, 256 MB, with a **function URL**. The URL's auth type is `NONE`, because a browser has no AWS credentials to send. That means anyone who finds the URL reaches the app, and the app is the gate.
@@ -37,6 +37,18 @@ Running the script again only uploads new code.
 
 ## Step 5: open it (you)
 Open the URL the script prints. Sign in with your email and the temporary password from Cognito's email, then set a new password. `/auth/logout` signs you out of the app and of Cognito.
+
+## Simulated run with moto (Dec 7)
+At Andrew's request Claude ran the script against [moto](https://moto.readthedocs.io/), a free local AWS simulator, in a throwaway environment. moto is **not** a dependency of this repo. `tests/test_aws_moto.py` repeats the token part and is skipped unless moto is installed.
+
+What it showed:
+- Every AWS CLI command in the script ran in order: role, user pool (Lite, admin-only sign-up), domain, function (Python 3.13, arm64, 256 MB), URL (auth type NONE), both invoke permissions, app client (code flow, no secret, the right callback), settings, one reserved copy and three users. Running it again only uploaded code.
+- **Bug found and fixed:** AWS CLI v1 downloads any argument that starts with `https://`, so the callback URLs broke the app client step. They now go in a JSON file. CloudShell's CLI v2 does not do this, but the script now works with both.
+- An ID token signed by moto's Cognito passed the app's check; its access token and a token for another client were refused. A user in the pool but not on the allowlist was sent back to sign-in. Through the Lambda handler, with the settings the script wrote, a signed-in reviewer saw the requests page and a form post with the CSRF token was accepted.
+- moto hands `email_verified` on as the text `"true"`. AWS documents it as `true`. The app now accepts both for Cognito, and nothing else.
+- The final check can't reach a simulated URL, so the run ended with "Could not confirm the sign-in gate". That check now fails the run on any unexpected answer, not only on an open page.
+
+What a simulator can't show: Cognito's real sign-in page and its redirect back, the `Host` header a real function URL sends, IAM propagation delays, Cognito's emails, real permission checks and real prices. Those still need the real run.
 
 ## Known risks of this untested path
 - The URL is reachable by anyone. The only gates are Cognito sign-in, the app's token check and its allowlist. There is no rate limit beyond the single running copy, and no WAF. Putting CloudFront and AWS WAF in front costs money, so ask first (NEXT.md).

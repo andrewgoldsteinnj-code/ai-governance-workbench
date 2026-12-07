@@ -131,9 +131,10 @@ def _signed_claims(token: str, keys: GoogleKeys, now: float) -> dict:
     return claims
 
 
-def _email_and_sub(claims: dict) -> tuple[str, str]:
+def _email_and_sub(claims: dict, verified=(True,)) -> tuple[str, str]:
     email, sub = claims.get("email"), claims.get("sub")
-    if claims.get("email_verified") is not True or not isinstance(email, str) or not email:
+    flag = claims.get("email_verified")
+    if not any(flag is v if isinstance(v, bool) else flag == v for v in verified) or not isinstance(email, str) or not email:
         raise TokenError("no verified email")
     if not email.isascii():
         # Unicode lower-casing can turn look-alike characters into ASCII ones, so only plain ASCII is accepted.
@@ -177,4 +178,6 @@ def verify_cognito_token(token: str, issuer: str, client_id: str, keys: GoogleKe
         raise TokenError("audience")
     if claims.get("token_use") != "id":
         raise TokenError("not an ID token")
-    return _email_and_sub(claims)
+    # AWS documents email_verified as true. Cognito stores user attributes as text, and some tools hand the
+    # claim on as the string "true", so for Cognito tokens the exact string is accepted too. Anything else fails.
+    return _email_and_sub(claims, verified=(True, "true"))
