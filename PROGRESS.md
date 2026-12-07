@@ -36,3 +36,7 @@
 - Added `demo/`: a captioned walkthrough video (about 1 minute 50 seconds, no sound) and a click-through replay page, both static, both from a run of the real app with fictional people and vendors. The page has its own CSP and makes no network calls. The recording script is `demo/build/record.mjs`.
 - Recording found a real bug: the app's `Referrer-Policy: no-referrer` made browsers send `Origin: null`, which the origin check refused, so every form failed in a real browser. Changed to `same-origin` with a test that keeps `null` refused (DECISIONS D8). Not yet re-checked on Azure or Cloud Run.
 - Nothing was published. Putting it on GitHub Pages is a separate pull request on the public site repo.
+
+## 2026-12-07: demo voice, captions and a shorter script
+- Added a synthetic narration (Kokoro, see DECISIONS D9), a closed caption track (WebVTT, also in the MP4) and a second file with captions burned in. Re-recorded about 1 minute 54 seconds, scenes timed to the narration.
+- Cut the Azure and Google Cloud limit lines, the file name and the "not covered" list from the video and page. The README still lists the limits.
