@@ -52,7 +52,7 @@ Not covered: the Cloud Run front end and `gcloud run services proxy` themselves.
 - Cloud Build stores the built image in Artifact Registry, which has a small storage cost. Delete it when you tear down.
 
 ## Deploy on merge
-After the service exists, `deploy/gcp-cloudbuild-setup.sh` sets up a Cloud Build trigger so a merge to main deploys new code once you approve it. See [gcp-deploy-pipeline.md](gcp-deploy-pipeline.md).
+After the service exists, `deploy/gcp-cloudbuild-setup.sh` sets up a Cloud Build trigger so a merge to main tests and deploys new code. See [gcp-deploy-pipeline.md](gcp-deploy-pipeline.md).
 
 ## Take it down
 ```

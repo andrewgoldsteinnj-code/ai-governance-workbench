@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sets up deploy on merge for the workbench (DECISIONS D8, docs/gcp-deploy-pipeline.md).
-# After this, a merge to main starts a Cloud Build that waits for YOUR approval, then tests,
+# After this, a merge to main starts a Cloud Build that tests, checks the service is still private,
 # builds and deploys the new code to the existing private service with cloudbuild.yaml.
 #
 # YOU run this, in Google Cloud Shell, after deploy/gcp-cloudrun.sh has created the service.
@@ -12,7 +12,8 @@
 #   - Artifact Registry repository "workbench", with a cleanup policy (keeps the newest 5 images)
 #   - a Cloud Build connection to GitHub. You approve the Cloud Build GitHub App in your browser;
 #     Google keeps the GitHub token it gets in Secret Manager in this project
-#   - trigger workbench-deploy-main: pushes to main only, and each build waits for approval
+#   - trigger workbench-deploy-main: pushes to main only. No approval step (DECISIONS D10): the
+#     merge is the review, and Claude merges only after Andrew says yes in chat
 #
 # Usage (from the repo folder in Cloud Shell):
 #   bash deploy/gcp-cloudbuild-setup.sh
@@ -119,19 +120,19 @@ if ! gcloud builds repositories describe "$REPO_NAME" --connection "$CONNECTION"
     --region "$REGION" --remote-uri "https://github.com/${GITHUB_REPO}.git"
 fi
 
-echo "Trigger $TRIGGER (main only, waits for approval)..."
+echo "Trigger $TRIGGER (main only)..."
 if gcloud builds triggers describe "$TRIGGER" --project "$PROJECT" --region "$REGION" >/dev/null 2>&1; then
-  echo "Trigger already exists. Leaving it as it is."
+  echo "Trigger already exists. Leaving it as it is. To drop an old approval step:"
+  echo "  gcloud builds triggers update github $TRIGGER --region $REGION --no-require-approval"
 else
   gcloud builds triggers create github --name "$TRIGGER" --project "$PROJECT" --region "$REGION" \
     --repository "projects/${PROJECT}/locations/${REGION}/connections/${CONNECTION}/repositories/${REPO_NAME}" \
     --branch-pattern '^main$' --build-config cloudbuild.yaml \
-    --service-account "projects/${PROJECT}/serviceAccounts/${SA}" \
-    --require-approval
+    --service-account "projects/${PROJECT}/serviceAccounts/${SA}"
 fi
 
 echo
-echo "Done. Next merge to main starts a build that waits for you. Approve it in the console:"
+echo "Done. Next merge to main tests and deploys. Watch builds here:"
 echo "  https://console.cloud.google.com/cloud-build/builds;region=${REGION}?project=${PROJECT}"
 echo "Or run the first one now:  gcloud builds triggers run $TRIGGER --region $REGION --branch main"
 echo "To undo it all, see 'Take it down' in docs/gcp-deploy-pipeline.md."

@@ -39,6 +39,9 @@
 
 ## 2026-12-07: deploy on merge, first real run
 - Ran `deploy/gcp-cloudbuild-setup.sh` in Cloud Shell. Created `workbench-ci`, the `workbench` image repo, the GitHub connection (limited to this repo) and the approval-gated trigger. Fixed two setup errors and split the guard into a gcloud read step and a Python check step after the first build failed closed at the guard. Nothing was deployed by the pipeline yet.
+## 2026-12-07: first deploy by the pipeline, and no more approval click
+- Build `985f823c` on `c9e0a69` passed all 8 steps and deployed revision `ai-workbench-00009-vc6`. Checked afterwards from Cloud Shell: guard passes, anonymous request gets 403. The stale build for `cce2098` was rejected.
+- Dropped the approval step at Andrew's request (DECISIONS D10). Claude merges a PR on Andrew's yes after checks and a conflict check.
 ## 2026-12-07: demo voice, captions and a shorter script
 - Added a synthetic narration (Kokoro, see DECISIONS D9), a closed caption track (WebVTT, also in the MP4) and a second file with captions burned in. Re-recorded about 1 minute 54 seconds, scenes timed to the narration.
 - Cut the Azure and Google Cloud limit lines, the file name and the "not covered" list from the video and page. The README still lists the limits.

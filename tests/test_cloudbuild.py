@@ -38,9 +38,11 @@ def test_pipeline_logs_and_image_tag():
     assert ":${COMMIT_SHA}" in PIPELINE
 
 
-def test_setup_trigger_is_main_only_and_waits_for_approval():
+def test_setup_trigger_is_main_only_without_approval_step():
+    # D10: the merge is the review. Only main deploys, and the guard still runs on every build.
     assert "--branch-pattern '^main$'" in SETUP
-    assert "--require-approval" in SETUP and "--no-require-approval" not in SETUP
+    create = SETUP.split("gcloud builds triggers create github", 1)[1].split("\nfi", 1)[0]
+    assert "--require-approval" not in create
     assert "--build-config cloudbuild.yaml" in SETUP
 
 
