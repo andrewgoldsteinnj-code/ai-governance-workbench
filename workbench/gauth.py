@@ -1,6 +1,8 @@
-"""Check a Google-signed ID token (RS256) using only the standard library.
+"""Check an RS256-signed ID token using only the standard library.
 
-Used by the googleiam sign-in mode. Cloud Run already refuses callers that lack
+Google tokens are used by the googleiam sign-in mode (Cloud Run). Amazon
+Cognito tokens are used by the cognito sign-in mode (AWS Lambda); see
+verify_cognito_token. For Google: Cloud Run already refuses callers that lack
 permission to invoke the service. This is the second check, so the app never
 trusts a header on faith: it verifies the signature against Google's published
 keys and checks issuer, audience, expiry and verified email.
@@ -57,9 +59,11 @@ def rsa_pkcs1_sha256_ok(message: bytes, signature: bytes, n: int, e: int) -> boo
     return hmac.compare_digest(em, expected)
 
 
-def fetch_google_keys() -> dict[str, tuple[int, int]]:
-    req = urllib.request.Request(CERTS_URL, headers={"User-Agent": "workbench"})
-    with urllib.request.urlopen(req, timeout=5) as resp:  # noqa: S310 - fixed https URL
+def fetch_jwks(url: str) -> dict[str, tuple[int, int]]:
+    if not url.startswith("https://"):
+        raise ValueError("key URL must be https")
+    req = urllib.request.Request(url, headers={"User-Agent": "workbench"})
+    with urllib.request.urlopen(req, timeout=5) as resp:  # noqa: S310 - https only, URL from settings
         doc = json.loads(resp.read(200_000))
     keys = {}
     for jwk in doc.get("keys", []):
@@ -68,8 +72,12 @@ def fetch_google_keys() -> dict[str, tuple[int, int]]:
     return keys
 
 
+def fetch_google_keys() -> dict[str, tuple[int, int]]:
+    return fetch_jwks(CERTS_URL)
+
+
 class GoogleKeys:
-    """Google's signing keys, cached. Asks Google again for an unknown key id, at most once a minute."""
+    """Signing keys (Google's by default), cached. Asks Google again for an unknown key id, at most once a minute."""
 
     def __init__(self, fetch=fetch_google_keys, clock=time.time):
         self._fetch, self._clock = fetch, clock
@@ -88,15 +96,13 @@ class GoogleKeys:
             return self._keys.get(kid)
 
 
-def verify_id_token(token: str, audience, keys: GoogleKeys, now: float | None = None) -> tuple[str, str]:
-    """Return (email, subject) for a valid token, or raise TokenError.
+def cognito_keys(issuer: str) -> GoogleKeys:
+    """Keys for one Cognito user pool, from the pool's published key set."""
+    return GoogleKeys(fetch=lambda: fetch_jwks(issuer.rstrip("/") + "/.well-known/jwks.json"))
 
-    audience is one string or a collection of accepted strings.
-    """
-    accepted = {audience} if isinstance(audience, str) else set(audience or ())
-    accepted.discard("")
-    if not accepted:
-        raise TokenError("no audience configured")
+
+def _signed_claims(token: str, keys: GoogleKeys, now: float) -> dict:
+    """Check format, algorithm, signature and times. Return the claims."""
     if not isinstance(token, str) or len(token) > MAX_TOKEN or token.count(".") != 2:
         raise TokenError("malformed")
     head_b64, body_b64, sig_b64 = token.split(".")
@@ -115,7 +121,6 @@ def verify_id_token(token: str, audience, keys: GoogleKeys, now: float | None = 
         raise TokenError("unknown key")
     if not rsa_pkcs1_sha256_ok(f"{head_b64}.{body_b64}".encode("ascii"), b64url(sig_b64), *key):
         raise TokenError("signature")
-    now = time.time() if now is None else now
     exp, iat = claims.get("exp"), claims.get("iat")
     if not isinstance(exp, (int, float)) or isinstance(exp, bool) or not math.isfinite(exp) or exp < now - SKEW:
         raise TokenError("expired")
@@ -123,11 +128,10 @@ def verify_id_token(token: str, audience, keys: GoogleKeys, now: float | None = 
         raise TokenError("issued in the future")
     if isinstance(iat, (int, float)) and not isinstance(iat, bool) and iat > now + SKEW:
         raise TokenError("issued in the future")
-    iss, aud = claims.get("iss"), claims.get("aud")
-    if not isinstance(iss, str) or iss not in ISSUERS:
-        raise TokenError("issuer")
-    if not isinstance(aud, str) or aud not in accepted:
-        raise TokenError("audience")
+    return claims
+
+
+def _email_and_sub(claims: dict) -> tuple[str, str]:
     email, sub = claims.get("email"), claims.get("sub")
     if claims.get("email_verified") is not True or not isinstance(email, str) or not email:
         raise TokenError("no verified email")
@@ -137,3 +141,40 @@ def verify_id_token(token: str, audience, keys: GoogleKeys, now: float | None = 
     if not isinstance(sub, str) or not sub:
         raise TokenError("no subject")
     return email.lower(), sub
+
+
+def verify_id_token(token: str, audience, keys: GoogleKeys, now: float | None = None) -> tuple[str, str]:
+    """Return (email, subject) for a valid Google token, or raise TokenError.
+
+    audience is one string or a collection of accepted strings.
+    """
+    accepted = {audience} if isinstance(audience, str) else set(audience or ())
+    accepted.discard("")
+    if not accepted:
+        raise TokenError("no audience configured")
+    claims = _signed_claims(token, keys, time.time() if now is None else now)
+    iss, aud = claims.get("iss"), claims.get("aud")
+    if not isinstance(iss, str) or iss not in ISSUERS:
+        raise TokenError("issuer")
+    if not isinstance(aud, str) or aud not in accepted:
+        raise TokenError("audience")
+    return _email_and_sub(claims)
+
+
+def verify_cognito_token(token: str, issuer: str, client_id: str, keys: GoogleKeys,
+                         now: float | None = None) -> tuple[str, str]:
+    """Return (email, subject) for a valid Cognito ID token, or raise TokenError.
+
+    Checks the same things as for Google, plus token_use, which Cognito sets to
+    "id" on ID tokens and "access" on access tokens. Only ID tokens are accepted.
+    """
+    if not issuer or not client_id:
+        raise TokenError("no issuer or client configured")
+    claims = _signed_claims(token, keys, time.time() if now is None else now)
+    if claims.get("iss") != issuer:
+        raise TokenError("issuer")
+    if claims.get("aud") != client_id:
+        raise TokenError("audience")
+    if claims.get("token_use") != "id":
+        raise TokenError("not an ID token")
+    return _email_and_sub(claims)

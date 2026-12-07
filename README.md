@@ -30,6 +30,9 @@ See [docs/azure-setup.md](docs/azure-setup.md). It uses the App Service Free pla
 ## Run it on Google Cloud
 See [docs/gcp-setup.md](docs/gcp-setup.md). A private Cloud Run service with Google sign-in: the app verifies Google's ID token itself, using only the standard library. Written after Azure sign-in was blocked by the college tenant. Running since 2026-12-07 as a private service that only listed Google accounts can open; anonymous callers get 403 from Google. Each merge to main is tested and deployed by Cloud Build. Signed-in pages are checked only as far as the notes in the guide say.
 
+## Run it on AWS
+See [docs/aws-setup.md](docs/aws-setup.md). One Lambda function with a function URL, and an Amazon Cognito user pool for sign-in with self sign-up turned off. The app runs the sign-in itself (code flow with PKCE, no client secret) and checks the Cognito ID token on every request, plus its own allowlist. Written on 2026-12-07 and **not yet run against a real AWS account**; the sign-in flow and the Lambda entry point are tested locally with fake events.
+
 ## How it's built
 | Path | What it is |
 |---|---|
@@ -40,6 +43,8 @@ See [docs/gcp-setup.md](docs/gcp-setup.md). A private Cloud Run service with Goo
 | workbench/vendor_risk.py, workbench/data/ | The questionnaire and scorer, copied from ai-vendor-risk (commit named at the top of the file) |
 | workbench/gauth.py | Checks a Google ID token (RS256) with the standard library, for Cloud Run |
 | deploy/azure-appservice.sh | One script to create the Azure resources and deploy |
+| workbench/aws_lambda.py | The AWS Lambda entry point. Feeds a function URL request to the same handler the local server uses |
+| deploy/aws-lambda.sh | One script for AWS: the function, its URL, a Cognito user pool and a logs-only role. Not yet run |
 | deploy/gcp-cloudrun.sh, Dockerfile | One script to deploy a private Cloud Run service |
 | cloudbuild.yaml, deploy/gcp-cloudbuild-setup.sh | Deploy on merge with Cloud Build: tests, then a guard that refuses a public service, then deploy. Running since Dec 7 |
 | skills/azure-ai-deployment-check/ | A Claude skill that reads an Azure AI deployment's settings and drafts answers to the questionnaire. Read only. Not yet run against a real deployment |
@@ -67,3 +72,4 @@ Standard library only. No dependencies to install or update. (The demo's recordi
 - Data lives in a SQLite file. On Azure that is on shared file storage, fine for a demo, not for production.
 - Partly run on Azure: deployed, sign-in not completed (see the Azure section).
 - On Google Cloud the signed-in pages through the proxy are not fully checked. On Cloud Run the SQLite file is wiped when the service scales to zero.
+- The AWS script has not been run. On Lambda the SQLite file is in `/tmp` and lost when the function is recycled, and the function URL is reachable by anyone, with the app's Cognito sign-in as the gate.
