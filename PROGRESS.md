@@ -21,3 +21,5 @@
 ## 2026-12-07: first Google Cloud deploy
 - Deployed to Cloud Run in project My First Project through Cloud Shell. First run hit a build permission error, a wrong token audience (gcloud's client ID) and a script flag bug; the audience list and flag are fixed in this branch. Created the keyless `workbench-deployer` service account. Anonymous requests get 403.
 
+## 2026-12-07: sign-in finding and allowlist
+- Found that Cloud Run hides the `Authorization` header from the app on a private service. Added `WORKBENCH_ALLOWED_USERS` (required in googleiam mode), refusal reasons in the log (never the token), and tests for an unlisted but valid Google sign-in. Deploy script passes the allowlist. Service still private; not opened to the internet.

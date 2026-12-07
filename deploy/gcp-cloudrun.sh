@@ -44,7 +44,7 @@ gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregi
 echo "Building and deploying (this takes a few minutes)..."
 gcloud run deploy "$SERVICE" --project "$PROJECT" --region "$REGION" --source . \
   --no-allow-unauthenticated --min-instances 0 --max-instances 1 --memory 256Mi --cpu 1 \
-  --set-env-vars "^|^WORKBENCH_AUTH=googleiam|HOST=0.0.0.0|WORKBENCH_DB=/tmp/workbench.db|WORKBENCH_SEED_DEMO=1|WORKBENCH_SECOND_REVIEWER=${SECOND_REVIEWER}|WORKBENCH_REVIEWERS=${REVIEWERS}|WORKBENCH_AUDIENCE=${AUDIENCE},${GCLOUD_AUD}"
+  --set-env-vars "^|^WORKBENCH_AUTH=googleiam|HOST=0.0.0.0|WORKBENCH_DB=/tmp/workbench.db|WORKBENCH_SEED_DEMO=1|WORKBENCH_SECOND_REVIEWER=${SECOND_REVIEWER}|WORKBENCH_REVIEWERS=${REVIEWERS}|WORKBENCH_ALLOWED_USERS=${REVIEWERS},${USERS}|WORKBENCH_AUDIENCE=${AUDIENCE},${GCLOUD_AUD}"
 
 URL="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format='value(status.url)')"
 if [ "$URL" != "$AUDIENCE" ]; then

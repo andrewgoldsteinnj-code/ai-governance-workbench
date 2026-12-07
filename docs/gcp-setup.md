@@ -36,9 +36,11 @@ Use Cloud Shell's Web Preview on port 8080. The proxy adds your Google token to 
 - **Build permission:** the first deploy failed with "does not have storage.objects.get access". The default compute account that Cloud Build runs as needed the Cloud Run Builder role (`roles/run.builder`) on the project. Granted once by hand; the script does not do it yet, see NEXT.md.
 - **Wrong audience:** a signed-in user's identity token has gcloud's own client ID as its audience, not the service URL, so the app answered 401. The script now sets both as accepted audiences (`WORKBENCH_AUDIENCE` takes a comma separated list).
 - **Script bug:** `-o none` is not accepted by `add-iam-policy-binding`. Removed.
+- **No identity reaches the app on a private service:** Cloud Run keeps the `Authorization` header for its own check, so the app answered 401 "no bearer token on the request" even with a good token. Google documents `X-Serverless-Authorization` for scripts, but browsers and the proxy cannot set it. The fix in progress is an email allowlist in the app plus a decision to open the URL. Until that is done the live service is private and the app cannot be signed in to.
 - **Service URL:** `status.url` returned the older hash style address (`ai-workbench-xxxx-uc.a.run.app`), not the guessed one, so the script's correction step ran and updated the setting.
 
 ## Known risks of this partly tested path
+- `WORKBENCH_ALLOWED_USERS` (the script fills it from REVIEWERS and USERS) is required in googleiam mode. A valid Google sign-in from anyone else is refused after the token check. If the Invoker role is ever removed so the URL is public, this list and the hand-written token check are the only gate.
 - If forms answer "Cross-site request refused", the proxy changes the Host header in a way the app's origin check does not expect. The check is kept on. Tell Claude and it will be fixed with a test.
 - Accepting gcloud's client ID as an audience means any Google user token from gcloud passes the app's audience check. Cloud Run still refuses anyone without the Invoker role before a request reaches the app, so the audience check is the second layer, not the only one.
 - The app fetches Google's public keys over the internet on first use. If that fails, every request is refused (fails closed).
