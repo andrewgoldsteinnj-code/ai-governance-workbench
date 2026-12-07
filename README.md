@@ -44,6 +44,18 @@ Standard library only. No dependencies to install or update.
 - Reviewers can't review their own requests, and denied attempts are written to the audit log.
 - Only parameterized SQL is used. A test stores `'); DROP TABLE` as text.
 
+## Check locally before you push
+
+GitHub Actions can be unavailable, so run the checks on your own machine first. `scripts/check.sh` runs the tests, a gitleaks history scan, OSV-Scanner and Semgrep with the same pins and blocking rules as the shared pipeline ([appsec-pipeline](https://github.com/andrewgoldsteinnj-code/appsec-pipeline)), and prints a PASS or FAIL line per stage. Paste that summary into the PR description.
+
+```
+pip install -r requirements-dev.txt
+scripts/check.sh                 # all stages
+scripts/check.sh --install-hook  # run it on every git push (skip once with git push --no-verify)
+```
+
+It needs bash, git, curl, python3 and Docker (Semgrep runs in its pinned image). A missing Docker is a FAIL, and `--skip sast` is shown as SKIPPED. Settings are in `.appsec-check.env`. The CI workflow is unchanged. The script is a copy from appsec-pipeline and can fall behind its pins.
+
 ## Known limits
 - Built for one small team. There is no email, no file upload, no comments and no role beyond requester and reviewer.
 - The audit chain shows edits and deletions in the middle of the log. It can't stop someone with write access to the database file from rewriting the whole chain or cutting off the newest entries. Copying the log somewhere separate would be the fix.
