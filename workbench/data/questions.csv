@@ -1,0 +1,35 @@
+id,area,question,evidence,weight,hard_stop,nist_ai_rmf,iso_42001_annex_a,sr_26_2_principle
+D1,Data use,"Is training on our data (prompts, files, outputs) off by default, for you and your model providers, and written into the contract?",Contract clause or DPA section,3,yes,GOVERN 6.1,"A.7, A.10",Governance
+D2,Data use,"Is your retention period for prompts, outputs and uploaded files documented, and can we set a shorter one?",Retention policy,2,no,GOVERN 6,A.7,Governance
+D3,Data use,"Can you list where our data is processed and stored, and every subprocessor (including model providers) that sees it?",Subprocessor list with regions,2,no,MAP 4,A.10,Governance
+D4,Data use,"Is our data encrypted in transit and at rest, and who manages the keys?",Security whitepaper or SOC 2 section,2,no,MEASURE 2,A.6,Conceptual soundness
+D5,Data use,Can you delete all of our data on request and confirm it in writing?,Deletion procedure,2,no,GOVERN 6,A.7,Governance
+M1,Model and training,"Which foundation models do you use, from which providers, and how will we be told when they change?",Model list and change notice process,3,no,MAP 4,A.10,Ongoing monitoring
+M2,Model and training,"Do you publish a model or system card with intended use, known limits and evaluation results?",Model or system card,2,no,MEASURE 2,A.8,Conceptual soundness
+M3,Model and training,"Do you test accuracy and hallucination for use cases like ours, and share the results?",Evaluation summary,2,no,MEASURE 2,A.6,Outcomes analysis
+M4,Model and training,"If outputs affect decisions about people, do you test for bias and share the results?",Bias testing summary,2,no,MEASURE 2,A.5,Outcomes analysis
+M5,Model and training,Can we pin a model version and get advance notice before it changes?,Release and deprecation policy,2,no,MANAGE 3,A.6,Ongoing monitoring
+S1,Security testing,"Have you had an independent assessment in the last 12 months (for example SOC 2 Type II, ISO/IEC 27001 or ISO/IEC 42001)?",Report or certificate,2,no,GOVERN 6,A.10,Effective challenge
+S2,Security testing,"Do you test for prompt injection, both direct and through content the AI reads, and can you share the latest results and fixes?",Red team or pen test summary,3,no,MEASURE 2,A.6,Effective challenge
+S3,Security testing,Do you have a vulnerability disclosure program and a patch timeline by severity?,VDP page and patch SLA,2,no,MANAGE 4,A.6,Ongoing monitoring
+S4,Security testing,"Is each customer's data and context isolated from other customers', with a documented design?",Architecture description,3,yes,MEASURE 2,A.6,Conceptual soundness
+S5,Security testing,"Do you have a documented review for third-party models, datasets and plugins before you use them?",Supplier review procedure,2,no,MAP 4,A.10,Governance
+T1,Agent and tool permissions,"Can you give us a complete list of actions the AI can take on its own, such as sending email, writing or deleting files, calling APIs or spending money?",Tool and action list,3,no,MAP 3,A.9,Conceptual soundness
+T2,Agent and tool permissions,"Can we limit which tools each agent and user can use, with everything else denied by default?",Admin guide,3,yes,MAP 3,A.9,Governance
+T3,Agent and tool permissions,"Can we require a person to approve high-impact actions, like sending data outside, payments or deletes?",Admin guide,3,no,MAP 3,A.9,Governance
+T4,Agent and tool permissions,Does each agent have its own identity and short-lived credentials instead of a shared account?,Identity design,2,no,GOVERN 6,A.6,Conceptual soundness
+T5,Agent and tool permissions,"Do you have tested defenses that stop instructions hidden in files, web pages or emails from triggering tool calls?",Design description and test results,3,no,MEASURE 2,A.6,Conceptual soundness
+L1,Logging and incident support,"Do you log every tool call with agent identity, tool, arguments, decision and time?",Sample log entry,3,yes,MANAGE 4,A.6,Ongoing monitoring
+L2,Logging and incident support,"How long are logs kept, and can we export them to our SIEM?",Logging docs,2,no,MANAGE 4,A.6,Ongoing monitoring
+L3,Logging and incident support,"Is incident notification to us in the contract, with a set timeline and a named contact?",Contract clause,3,yes,GOVERN 6.2,"A.8, A.10",Governance
+L4,Logging and incident support,"During an incident, will you give us logs, configuration and a timeline for our investigation?",Contract clause or IR policy,2,no,GOVERN 6.2,A.10,Governance
+L5,Logging and incident support,"Can we turn off the AI features or a single agent ourselves, right away?",Admin guide,3,no,MANAGE 4,A.9,Ongoing monitoring
+G1,Governance,Do you have an AI governance policy and a named owner for AI risk?,Policy excerpt,2,no,GOVERN 1,"A.2, A.3",Governance
+G2,Governance,Do you keep an inventory of the AI systems and models in your product?,Inventory excerpt,1,no,GOVERN 1,A.4,Governance
+G3,Governance,Do you follow or certify against an AI framework such as NIST AI RMF or ISO/IEC 42001?,Statement or certificate,1,no,GOVERN 1,A.2,Governance
+G4,Governance,"Have you mapped which AI laws apply to your product in our markets, and how our use would be classified?",Legal analysis summary,2,no,GOVERN 1,A.5,Governance
+G5,Governance,"Will you tell us before material changes to AI features, terms or subprocessors?",Contract clause,2,no,MANAGE 3,A.10,Ongoing monitoring
+X1,Exit,"Can we export our data, configuration and prompts in a usable format?",Export docs,2,no,GOVERN 6.2,A.10,Governance
+X2,Exit,"Is deletion of our data at contract end in the contract, with a set timeline?",Contract clause,2,no,GOVERN 6,A.7,Governance
+X3,Exit,Do you have a fallback if a model provider you depend on goes down or changes terms?,Continuity plan summary,2,no,GOVERN 6.2,A.10,Ongoing monitoring
+X4,Exit,Can we request evidence or audit your AI controls once a year?,Contract clause,1,no,GOVERN 6,A.10,Effective challenge

@@ -1,0 +1,35 @@
+id,answer,note
+D1,yes,"Off by default, in the DPA"
+D2,partial,"90 days, not configurable"
+D3,yes,
+D4,yes,
+D5,partial,"Deletes on request, confirmation by support ticket only"
+M1,partial,"Models named, change notice by blog post only"
+M2,partial,"Short system card, no evaluation results"
+M3,no,No accuracy testing shared
+M4,na,Summaries do not make decisions about people
+M5,no,Model changes without notice
+S1,yes,SOC 2 Type II
+S2,partial,"Annual pen test, prompt injection only lightly covered"
+S3,yes,
+S4,yes,
+S5,partial,
+T1,yes,"Read-only: joins calls, writes notes, no other actions"
+T2,na,No tools or actions to limit
+T3,na,No high-impact actions
+T4,na,
+T5,partial,"Transcripts are untrusted, but no tested defenses documented"
+L1,na,No tool calls
+L2,partial,"Audit log of who viewed notes, 90 days, no SIEM export"
+L3,yes,"72 hours, named contact, in the contract"
+L4,partial,
+L5,yes,Admin can disable per user or org
+G1,yes,
+G2,partial,
+G3,partial,"Aligning to NIST AI RMF, no certification"
+G4,partial,
+G5,no,Terms allow feature changes without notice
+X1,yes,
+X2,yes,30 days after termination
+X3,unknown,No answer
+X4,partial,"Evidence on request, no audit right"

@@ -1,0 +1,8 @@
+# Changes to these paths need the owner's review (DECISIONS D1).
+# GitHub only enforces this once a ruleset on main requires code owner review.
+/.github/    @andrewgoldsteinnj-code
+/tests/      @andrewgoldsteinnj-code
+/.claude/    @andrewgoldsteinnj-code
+/deploy/     @andrewgoldsteinnj-code
+/workbench/web.py   @andrewgoldsteinnj-code
+/workbench/core.py  @andrewgoldsteinnj-code
