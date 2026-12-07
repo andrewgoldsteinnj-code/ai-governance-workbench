@@ -131,6 +131,13 @@ def test_cross_origin_post_is_refused(srv):
     assert status == 403 and handler.wb.store.count_requests() == 0
 
 
+def test_null_origin_post_is_still_refused(srv):
+    server, handler = srv
+    body = {**INTAKE, "csrf": token_for(server, USER)}
+    status, _, _ = call(server, "POST", "/requests", USER, body, headers={"Origin": "null"})
+    assert status == 403 and handler.wb.store.count_requests() == 0
+
+
 def test_oversize_and_wrong_type_bodies(srv):
     server, _ = srv
     big = b"a=" + b"x" * (web.MAX_BODY + 10)
@@ -144,7 +151,7 @@ def test_security_headers(srv):
     assert "default-src 'none'" in h["Content-Security-Policy"]
     assert "frame-ancestors 'none'" in h["Content-Security-Policy"]
     assert h["X-Content-Type-Options"] == "nosniff" and h["X-Frame-Options"] == "DENY"
-    assert h["Cache-Control"] == "no-store" and h["Referrer-Policy"] == "no-referrer"
+    assert h["Cache-Control"] == "no-store" and h["Referrer-Policy"] == "same-origin"
     assert "Python" not in h.get("Server", "")
 
 

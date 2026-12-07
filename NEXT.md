@@ -18,3 +18,6 @@
 - Model card and AI use case records (the AI governance plan's intake fields).
 - Map each tier to the NIST AI RMF and ISO/IEC 42001 controls the program should apply.
 - Pull the questionnaire in from ai-vendor-risk with a script instead of copying by hand.
+- Demo: add narration or a voice-over to the walkthrough video, and record a shorter 30 second cut for LinkedIn.
+- Demo: show the questionnaire's framework mapping (NIST AI RMF, ISO/IEC 42001) on screen in the video.
+- Run the real browser flow (`demo/build/record.mjs`) as a check after any change to headers or forms, since the HTTP-client tests missed the `Origin: null` problem.
