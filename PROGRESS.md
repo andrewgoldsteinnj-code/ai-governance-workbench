@@ -45,3 +45,6 @@
 ## 2026-12-07: demo voice, captions and a shorter script
 - Added a synthetic narration (Kokoro, see DECISIONS D9), a closed caption track (WebVTT, also in the MP4) and a second file with captions burned in. Re-recorded about 1 minute 54 seconds, scenes timed to the narration.
 - Cut the Azure and Google Cloud limit lines, the file name and the "not covered" list from the video and page. The README still lists the limits.
+
+## 2026-12-07: ready to publish
+- README tidied for a public audience (shorter checks section, stale deploy notes removed). Full history scanned with gitleaks before making the repo public: no leaks.

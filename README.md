@@ -15,7 +15,7 @@ Most companies can't say which AI tools their staff use, who approved them, or w
 5. **Audit log.** Every step is recorded, including denied attempts. Each entry holds the hash of the one before it, so editing or removing an entry in the middle breaks the chain, and the log page says so.
 
 ## Recorded demo
-A captioned video and a click-through replay of the whole flow, with fictional data, as plain static files. See [demo/README.md](demo/README.md). It is meant for GitHub Pages on the public portfolio site, not for this private repo.
+A captioned video and a click-through replay of the whole flow, with fictional data, as plain static files. See [demo/README.md](demo/README.md). It is made for GitHub Pages.
 
 ## Run it on your computer
 ```
@@ -28,7 +28,7 @@ Open http://127.0.0.1:8000. In this local mode you are signed in as `dev@example
 See [docs/azure-setup.md](docs/azure-setup.md). It uses the App Service Free plan with Microsoft Entra sign-in. It was run by hand once on 2026-12-07 on an Azure for Students subscription: the web app deployed and starts, but sign-in stopped at a college admin approval screen, so the signed-in pages have not been seen on Azure.
 
 ## Run it on Google Cloud
-See [docs/gcp-setup.md](docs/gcp-setup.md). A private Cloud Run service with Google sign-in: the app verifies Google's ID token itself, using only the standard library. Written after Azure sign-in was blocked by the college tenant. Deployed once on 2026-12-07 in Cloud Shell: the service is private and anonymous callers get 403 from Google. Signed-in pages are checked only as far as the notes in the guide say.
+See [docs/gcp-setup.md](docs/gcp-setup.md). A private Cloud Run service with Google sign-in: the app verifies Google's ID token itself, using only the standard library. Written after Azure sign-in was blocked by the college tenant. Running since 2026-12-07 as a private service that only listed Google accounts can open; anonymous callers get 403 from Google. Each merge to main is tested and deployed by Cloud Build. Signed-in pages are checked only as far as the notes in the guide say.
 
 ## How it's built
 | Path | What it is |
@@ -41,7 +41,7 @@ See [docs/gcp-setup.md](docs/gcp-setup.md). A private Cloud Run service with Goo
 | workbench/gauth.py | Checks a Google ID token (RS256) with the standard library, for Cloud Run |
 | deploy/azure-appservice.sh | One script to create the Azure resources and deploy |
 | deploy/gcp-cloudrun.sh, Dockerfile | One script to deploy a private Cloud Run service |
-| cloudbuild.yaml, deploy/gcp-cloudbuild-setup.sh | Deploy on merge with Cloud Build: tests, then a guard that refuses a public service, then deploy. Ran on Dec 7 (revision 00009) |
+| cloudbuild.yaml, deploy/gcp-cloudbuild-setup.sh | Deploy on merge with Cloud Build: tests, then a guard that refuses a public service, then deploy. Running since Dec 7 |
 | skills/azure-ai-deployment-check/ | A Claude skill that reads an Azure AI deployment's settings and drafts answers to the questionnaire. Read only. Not yet run against a real deployment |
 | tests/ | Rules, access control, escaping, CSRF, audit chain, and an end-to-end flow over real HTTP |
 
@@ -55,17 +55,8 @@ Standard library only. No dependencies to install or update. (The demo's recordi
 - Reviewers can't review their own requests, and denied attempts are written to the audit log.
 - Only parameterized SQL is used. A test stores `'); DROP TABLE` as text.
 
-## Check locally before you push
-
-GitHub Actions can be unavailable, so run the checks on your own machine first. `scripts/check.sh` runs the tests, a gitleaks history scan, OSV-Scanner and Semgrep with the same pins and blocking rules as the shared pipeline ([appsec-pipeline](https://github.com/andrewgoldsteinnj-code/appsec-pipeline)), and prints a PASS or FAIL line per stage. Paste that summary into the PR description.
-
-```
-pip install -r requirements-dev.txt
-scripts/check.sh                 # all stages
-scripts/check.sh --install-hook  # run it on every git push (skip once with git push --no-verify)
-```
-
-It needs bash, git, curl, python3 and Docker (Semgrep runs in its pinned image). A missing Docker is a FAIL, and `--skip sast` is shown as SKIPPED. Settings are in `.appsec-check.env`. The CI workflow is unchanged. The script is a copy from appsec-pipeline and can fall behind its pins.
+## Checks
+`scripts/check.sh` runs the tests, a gitleaks scan of the git history, OSV-Scanner and Semgrep, and prints PASS or FAIL for each. It needs bash, git, curl, python3 and Docker (for Semgrep). `scripts/check.sh --install-hook` runs it before every push.
 
 ## Known limits
 - Built for one small team. There is no email, no file upload, no comments and no role beyond requester and reviewer.
@@ -75,5 +66,4 @@ It needs bash, git, curl, python3 and Docker (Semgrep runs in its pinned image).
 - SR 26-2 isn't claimed: it leaves generative and agentic AI out of scope, and this app doesn't claim compliance with it.
 - Data lives in a SQLite file. On Azure that is on shared file storage, fine for a demo, not for production.
 - Partly run on Azure: deployed, sign-in not completed (see the Azure section).
-- Deploy on merge (`cloudbuild.yaml`) is written and tested with a fake `gcloud` only, not run on Google Cloud.
-- Google Cloud is only partly run: deployed once with fixes after the first run, and the signed-in pages through the proxy are not fully checked. On Cloud Run the SQLite file is wiped when the service scales to zero.
+- On Google Cloud the signed-in pages through the proxy are not fully checked. On Cloud Run the SQLite file is wiped when the service scales to zero.
