@@ -25,7 +25,7 @@ Open http://127.0.0.1:8000. In this local mode you are signed in as `dev@example
 See [docs/azure-setup.md](docs/azure-setup.md). It uses the App Service Free plan with Microsoft Entra sign-in. It was run by hand once on 2026-12-07 on an Azure for Students subscription: the web app deployed and starts, but sign-in stopped at a college admin approval screen, so the signed-in pages have not been seen on Azure.
 
 ## Run it on Google Cloud
-See [docs/gcp-setup.md](docs/gcp-setup.md). A private Cloud Run service with Google sign-in: the app verifies Google's ID token itself, using only the standard library. Written after Azure sign-in was blocked by the college tenant. **Not yet run on Google Cloud.**
+See [docs/gcp-setup.md](docs/gcp-setup.md). A private Cloud Run service with Google sign-in: the app verifies Google's ID token itself, using only the standard library. Written after Azure sign-in was blocked by the college tenant. Deployed once on 2026-12-07 in Cloud Shell: the service is private and anonymous callers get 403 from Google. Signed-in pages are checked only as far as the notes in the guide say.
 
 ## How it's built
 | Path | What it is |
@@ -71,4 +71,4 @@ It needs bash, git, curl, python3 and Docker (Semgrep runs in its pinned image).
 - SR 26-2 isn't claimed: it leaves generative and agentic AI out of scope, and this app doesn't claim compliance with it.
 - Data lives in a SQLite file. On Azure that is on shared file storage, fine for a demo, not for production.
 - Partly run on Azure: deployed, sign-in not completed (see the Azure section).
-- Not yet run on Google Cloud: the script and the proxy path are untested. On Cloud Run the SQLite file is wiped when the service scales to zero.
+- Google Cloud is only partly run: deployed once with fixes after the first run, and the signed-in pages through the proxy are not fully checked. On Cloud Run the SQLite file is wiped when the service scales to zero.

@@ -42,4 +42,4 @@ def test_googleiam_needs_reviewers_and_an_audience(tmp_path):
         build(env(tmp_path, WORKBENCH_AUTH="googleiam", HOST="0.0.0.0", WORKBENCH_REVIEWERS="r@example.test"))
     wb, cfg = build(env(tmp_path, WORKBENCH_AUTH="googleiam", HOST="0.0.0.0", WORKBENCH_REVIEWERS="r@example.test",
                         WORKBENCH_AUDIENCE="https://x.a.run.app"))
-    assert cfg.mode == "googleiam" and cfg.audience == "https://x.a.run.app"
+    assert cfg.mode == "googleiam" and cfg.audience == ("https://x.a.run.app",)

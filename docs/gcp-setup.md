@@ -1,6 +1,6 @@
 # Putting the workbench on Google Cloud Run
 
-You do these steps yourself. Claude never creates Google Cloud resources, enters your passwords or sees your card. `deploy/gcp-cloudrun.sh` has **not been run against a real Google Cloud project**. If a command fails, tell Claude what it printed.
+You can do these steps yourself. On 2026-12-07 Claude ran them for you in your own Cloud Shell, at your request, and showed you what it ran. Claude never enters your passwords, clicks permission prompts for you or sees your card. `deploy/gcp-cloudrun.sh` was run once on 2026-12-07 in Cloud Shell, with fixes after the first run (below). It has **not been run against a real Google Cloud project end to end in one go**, and sign-in through `gcloud run services proxy` is only partly checked. If a command fails, tell Claude what it printed.
 
 ## What you get
 - One Cloud Run service that is **private**. Google checks who is calling before a request reaches the app, and anyone without the Cloud Run Invoker role gets a 403 from Google. Nothing is open to the internet.
@@ -32,9 +32,15 @@ gcloud run services proxy ai-workbench --region us-central1 --port 8080
 ```
 Use Cloud Shell's Web Preview on port 8080. The proxy adds your Google token to each request.
 
-## Known risks of this untested path
+## Things that went wrong on the first real run (Dec 7)
+- **Build permission:** the first deploy failed with "does not have storage.objects.get access". The default compute account that Cloud Build runs as needed the Cloud Run Builder role (`roles/run.builder`) on the project. Granted once by hand; the script does not do it yet, see NEXT.md.
+- **Wrong audience:** a signed-in user's identity token has gcloud's own client ID as its audience, not the service URL, so the app answered 401. The script now sets both as accepted audiences (`WORKBENCH_AUDIENCE` takes a comma separated list).
+- **Script bug:** `-o none` is not accepted by `add-iam-policy-binding`. Removed.
+- **Service URL:** `status.url` returned the older hash style address (`ai-workbench-xxxx-uc.a.run.app`), not the guessed one, so the script's correction step ran and updated the setting.
+
+## Known risks of this partly tested path
 - If forms answer "Cross-site request refused", the proxy changes the Host header in a way the app's origin check does not expect. The check is kept on. Tell Claude and it will be fixed with a test.
-- The token's audience is the service URL. The script checks the real URL after deploy and corrects the setting if the guess was wrong.
+- Accepting gcloud's client ID as an audience means any Google user token from gcloud passes the app's audience check. Cloud Run still refuses anyone without the Invoker role before a request reaches the app, so the audience check is the second layer, not the only one.
 - The app fetches Google's public keys over the internet on first use. If that fails, every request is refused (fails closed).
 - Cloud Build stores the built image in Artifact Registry, which has a small storage cost. Delete it when you tear down.
 

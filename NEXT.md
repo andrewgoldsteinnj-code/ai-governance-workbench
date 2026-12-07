@@ -1,5 +1,7 @@
 # Next
 
+- Make `deploy/gcp-cloudrun.sh` grant `roles/run.builder` to the compute account (it was granted by hand on the first run) or check for it first.
+- Try a deploy as `workbench-deployer` through impersonation, and trim its roles to what is really needed.
 - Run `deploy/gcp-cloudrun.sh` on Google Cloud, check sign-in through the proxy, and fix what it gets wrong (the proxy and the CSRF origin check are the likeliest). Check the Google ID token against a real token.
 - Get the signature check in `workbench/gauth.py` reviewed by someone who does crypto, or swap it for a vetted library (needs Andrew's OK).
 - Durable storage on Google Cloud (Cloud SQL or Firestore). Costs money, so ask first.

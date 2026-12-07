@@ -65,10 +65,12 @@ class Config:
             raise ValueError("WORKBENCH_AUTH must be easyauth, googleiam or dev")
         if mode == "dev" and host not in LOOPBACK:
             raise ValueError("dev sign-in is only allowed when bound to 127.0.0.1")
-        if mode == "googleiam" and not audience:
+        if mode == "googleiam" and not [a for a in audience.split(",") if a.strip()]:
             raise ValueError("WORKBENCH_AUDIENCE is required in googleiam mode (the service URL)")
         self.mode, self.host, self.port, self.csrf_key, self.dev_user = mode, host, port, csrf_key, dev_user.lower()
-        self.audience, self.keys = audience, keys or GoogleKeys()
+        # One or more accepted token audiences, comma separated.
+        self.audience = tuple(a.strip() for a in audience.split(",") if a.strip())
+        self.keys = keys or GoogleKeys()
 
 
 def identity(cfg: Config, headers) -> tuple[str, str] | None:

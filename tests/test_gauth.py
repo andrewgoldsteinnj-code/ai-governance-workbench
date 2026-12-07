@@ -152,6 +152,24 @@ def test_a_loose_padding_block_is_refused(rsa):
     assert not gauth.rsa_pkcs1_sha256_ok(b"m", sig, n, e)
 
 
+def test_several_audiences_are_accepted_but_only_listed_ones(rsa, keys):
+    gcloud = "123-abc.apps.googleusercontent.com"
+    ok = sign(rsa, good(aud=gcloud))
+    assert gauth.verify_id_token(ok, (AUD, gcloud), keys, NOW)[0] == "rev@example.test"
+    assert gauth.verify_id_token(sign(rsa, good()), (AUD, gcloud), keys, NOW)[0] == "rev@example.test"
+    with pytest.raises(gauth.TokenError):
+        gauth.verify_id_token(sign(rsa, good(aud="other")), (AUD, gcloud), keys, NOW)
+    with pytest.raises(gauth.TokenError):
+        gauth.verify_id_token(ok, ("", None), keys, NOW)
+
+
+def test_config_splits_a_comma_separated_audience():
+    cfg = web.Config("googleiam", "0.0.0.0", 8080, b"k" * 32, audience=" https://a.example , x.apps.googleusercontent.com,")
+    assert cfg.audience == ("https://a.example", "x.apps.googleusercontent.com")
+    with pytest.raises(ValueError, match="WORKBENCH_AUDIENCE"):
+        web.Config("googleiam", "0.0.0.0", 8080, b"k" * 32, audience=" , ")
+
+
 def test_no_audience_means_nothing_passes(rsa, keys):
     with pytest.raises(gauth.TokenError):
         gauth.verify_id_token(sign(rsa, good()), "", keys, NOW)

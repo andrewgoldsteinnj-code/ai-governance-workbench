@@ -96,7 +96,7 @@ def test_gcp_script_parses():
 
 def test_gcp_guide_says_untested_and_budget_first():
     text = (ROOT / "docs" / "gcp-setup.md").read_text()
-    assert "not been run against a real Google Cloud project" in text
+    assert "has **not been run against a real Google Cloud project end to end" in text
     assert text.index("Step 2: set the $10 budget") < text.index("Step 4: run the script")
     assert "doesn't stop it" in text
 

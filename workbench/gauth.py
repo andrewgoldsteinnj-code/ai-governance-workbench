@@ -87,9 +87,14 @@ class GoogleKeys:
             return self._keys.get(kid)
 
 
-def verify_id_token(token: str, audience: str, keys: GoogleKeys, now: float | None = None) -> tuple[str, str]:
-    """Return (email, subject) for a valid token, or raise TokenError."""
-    if not audience:
+def verify_id_token(token: str, audience, keys: GoogleKeys, now: float | None = None) -> tuple[str, str]:
+    """Return (email, subject) for a valid token, or raise TokenError.
+
+    audience is one string or a collection of accepted strings.
+    """
+    accepted = {audience} if isinstance(audience, str) else set(audience or ())
+    accepted.discard("")
+    if not accepted:
         raise TokenError("no audience configured")
     if not isinstance(token, str) or len(token) > MAX_TOKEN or token.count(".") != 2:
         raise TokenError("malformed")
@@ -117,7 +122,7 @@ def verify_id_token(token: str, audience: str, keys: GoogleKeys, now: float | No
         raise TokenError("issued in the future")
     if claims.get("iss") not in ISSUERS:
         raise TokenError("issuer")
-    if claims.get("aud") != audience:
+    if claims.get("aud") not in accepted:
         raise TokenError("audience")
     email, sub = claims.get("email"), claims.get("sub")
     if claims.get("email_verified") is not True or not isinstance(email, str) or not email:
