@@ -39,6 +39,11 @@ Use Cloud Shell's Web Preview on port 8080. The proxy adds your Google token to 
 - **No identity reaches the app on a private service:** Cloud Run keeps the `Authorization` header for its own check, so the app answered 401 "no bearer token on the request" even with a good token. Google documents `X-Serverless-Authorization` for scripts, but browsers and the proxy cannot set it. The fix in progress is an email allowlist in the app plus a decision to open the URL. Until that is done the live service is private and the app cannot be signed in to.
 - **Service URL:** `status.url` returned the older hash style address (`ai-workbench-xxxx-uc.a.run.app`), not the guessed one, so the script's correction step ran and updated the setting.
 
+## Local sign-in test with a real Google token (Dec 7)
+Run in Cloud Shell on localhost only, nothing exposed. The app ran in googleiam mode with the gcloud client ID as an accepted audience and one allowed email, and was sent a real Google ID token minted by `gcloud auth print-identity-token`. Results: no token 401, junk token 401, real token on the allowlist 200 (so the real Google signing keys verified the token), page form carried a 64 character CSRF token, a same-origin POST and a POST without Origin were accepted (303), a POST from another origin and a POST with a wrong CSRF token were refused (403), and a POST with a matching proxy-style Host and Origin was accepted. The app log held no token text and no email. A valid Google sign-in from an email that is not on the allowlist was only tested with generated test keys, not a second real account.
+
+Not covered: the Cloud Run front end and `gcloud run services proxy` themselves. On a private service Cloud Run still hides the token from the app, so that path needs the URL opened first, which has not been done.
+
 ## Known risks of this partly tested path
 - `WORKBENCH_ALLOWED_USERS` (the script fills it from REVIEWERS and USERS) is required in googleiam mode. A valid Google sign-in from anyone else is refused after the token check. If the Invoker role is ever removed so the URL is public, this list and the hand-written token check are the only gate.
 - If forms answer "Cross-site request refused", the proxy changes the Host header in a way the app's origin check does not expect. The check is kept on. Tell Claude and it will be fixed with a test.
