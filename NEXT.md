@@ -1,6 +1,7 @@
 # Next
 
-- Run it once on Azure with Andrew and fix whatever the untested script got wrong.
+- Finish the Azure run: get sign-in past the admin approval (or use a directory Andrew controls), then check `/whoami` and the demo data. Re-run the fixed script end to end on a clean group.
+- Run the Azure skill against a real AI deployment and fix what the commands get wrong.
 - Send audit entries to a separate store so a full rewrite of the log can be detected.
 - Paid version: Key Vault for settings, private endpoints, a container or Azure SQL, Application Insights.
 - Entra groups for reviewers instead of a list of names.

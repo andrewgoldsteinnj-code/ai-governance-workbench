@@ -9,3 +9,7 @@
 
 ## 2026-12-07: local check
 - Added `scripts/check.sh` (copied from appsec-pipeline PR #3) and `.appsec-check.env`: tests, gitleaks, OSV-Scanner and Semgrep run on the developer machine with the same pins and gates as CI. CI is unchanged. Ran it here: all stages PASS (Semgrep through a sandbox-only docker wrapper for the egress proxy CA, not in the repo).
+
+## 2026-12-07: Azure first run and skill
+- First real run on an Azure for Students subscription. Three script bugs fixed in PR 3 (runtime name, region, sign-in command). Web app deploys and starts. Sign-in blocked by the college tenant's admin approval, so `/whoami` and the demo data were not seen on Azure.
+- Added `skills/azure-ai-deployment-check/`: a read-only Claude skill that maps an Azure AI account's settings to questionnaire answers, with tests that its commands are read only and its question IDs exist. Not yet run against a real deployment. Semgrep was skipped locally because Docker was not running.

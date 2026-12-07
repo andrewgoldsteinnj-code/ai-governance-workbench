@@ -22,7 +22,7 @@ WORKBENCH_SEED_DEMO=1 python -m workbench
 Open http://127.0.0.1:8000. In this local mode you are signed in as `dev@example.test`, who is both requester and reviewer, so the rule that you can't review your own request will stop you. To see the whole flow, send a different name with a request header, or run the tests (`pytest -q`), which do exactly that. Local mode only runs on 127.0.0.1 and refuses to start on any other address.
 
 ## Run it on Azure
-See [docs/azure-setup.md](docs/azure-setup.md). It uses the App Service Free plan with Microsoft Entra sign-in. The script hasn't been tested against a real Azure account yet.
+See [docs/azure-setup.md](docs/azure-setup.md). It uses the App Service Free plan with Microsoft Entra sign-in. It was run by hand once on 2026-12-07 on an Azure for Students subscription: the web app deployed and starts, but sign-in stopped at a college admin approval screen, so the signed-in pages have not been seen on Azure.
 
 ## How it's built
 | Path | What it is |
@@ -33,6 +33,7 @@ See [docs/azure-setup.md](docs/azure-setup.md). It uses the App Service Free pla
 | workbench/web.py | Sign-in identity, CSRF protection, pages, security headers |
 | workbench/vendor_risk.py, workbench/data/ | The questionnaire and scorer, copied from ai-vendor-risk (commit named at the top of the file) |
 | deploy/azure-appservice.sh | One script to create the Azure resources and deploy |
+| skills/azure-ai-deployment-check/ | A Claude skill that reads an Azure AI deployment's settings and drafts answers to the questionnaire. Read only. Not yet run against a real deployment |
 | tests/ | Rules, access control, escaping, CSRF, audit chain, and an end-to-end flow over real HTTP |
 
 Standard library only. No dependencies to install or update.
@@ -63,4 +64,4 @@ It needs bash, git, curl, python3 and Docker (Semgrep runs in its pinned image).
 - The questionnaire's framework mapping is at NIST AI RMF category level (GOVERN 6.1 and 6.2 at subcategory) and at ISO/IEC 42001 Annex A area level. See the vendor risk repo for details.
 - SR 26-2 isn't claimed: it leaves generative and agentic AI out of scope, and this app doesn't claim compliance with it.
 - Data lives in a SQLite file. On Azure that is on shared file storage, fine for a demo, not for production.
-- Not yet run on Azure by the author.
+- Partly run on Azure: deployed, sign-in not completed (see the Azure section).

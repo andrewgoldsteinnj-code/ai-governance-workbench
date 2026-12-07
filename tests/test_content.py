@@ -29,7 +29,7 @@ def test_readme_names_reviewer_and_limits():
     text = (ROOT / "README.md").read_text()
     assert "Built with Claude Code, reviewed by Andrew Goldstein" in text
     assert "## Known limits" in text
-    assert "Not yet run on Azure" in text
+    assert "Partly run on Azure" in text
 
 
 def test_vendored_files_name_their_source():
