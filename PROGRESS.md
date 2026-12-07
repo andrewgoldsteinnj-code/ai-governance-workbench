@@ -37,6 +37,8 @@
 - Recording found a real bug: the app's `Referrer-Policy: no-referrer` made browsers send `Origin: null`, which the origin check refused, so every form failed in a real browser. Changed to `same-origin` with a test that keeps `null` refused (DECISIONS D8). Not yet re-checked on Azure or Cloud Run.
 - Nothing was published. Putting it on GitHub Pages is a separate pull request on the public site repo.
 
+## 2026-12-07: deploy on merge, first real run
+- Ran `deploy/gcp-cloudbuild-setup.sh` in Cloud Shell. Created `workbench-ci`, the `workbench` image repo, the GitHub connection (limited to this repo) and the approval-gated trigger. Fixed two setup errors and split the guard into a gcloud read step and a Python check step after the first build failed closed at the guard. Nothing was deployed by the pipeline yet.
 ## 2026-12-07: demo voice, captions and a shorter script
 - Added a synthetic narration (Kokoro, see DECISIONS D9), a closed caption track (WebVTT, also in the MP4) and a second file with captions burned in. Re-recorded about 1 minute 54 seconds, scenes timed to the narration.
 - Cut the Azure and Google Cloud limit lines, the file name and the "not covered" list from the video and page. The README still lists the limits.

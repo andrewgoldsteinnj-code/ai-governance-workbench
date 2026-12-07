@@ -34,6 +34,13 @@ How can Claude get changes onto the Cloud Run service without anyone pasting a k
 3. Start the first run: `gcloud builds triggers run workbench-deploy-main --region us-central1 --branch main`. Approve it in the console (the script prints the link).
 4. If it fails, send Claude the step name and the error. If the deploy step says permission denied, grant `roles/run.developer` on the project instead of the one service (a wider grant), and tell Claude.
 
+## First real run (Dec 7)
+Claude drove Cloud Shell; Andrew clicked the GitHub and approval prompts.
+- The runtime account already had a conditional grant, so adding Service Account User needed `--condition=None`. Fixed in the script.
+- Creating the GitHub connection failed until Google's Cloud Build agent (`service-PROJECT_NUMBER@gcp-sa-cloudbuild.iam.gserviceaccount.com`) had Secret Manager Admin, so it can store the GitHub token. The script now grants it.
+- The Cloud Build GitHub App was first installed on all repositories by mistake and was changed to this repository only a few minutes later, before any trigger existed.
+- First approved build (`4eec8c1`): tests passed in Cloud Build, then the guard stopped the build because Google's slim gcloud image has no `python3`. It failed closed and nothing was deployed. The guard is now two steps: read with gcloud, check with Python. The Python check was run by hand in Cloud Shell against the live service and passed (private, googleiam, allowlist, 1 instance). Anonymous requests still get 403.
+
 ## Risks and limits
 - Not run on a real project. The role list follows Google's docs and skills, not a test.
 - The base images (`python:3.12-slim`, Google's builder images) are pulled by tag, not pinned by digest.
