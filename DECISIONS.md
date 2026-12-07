@@ -17,3 +17,7 @@ The earlier plan named Container Apps with Key Vault and private endpoints. Chec
 
 ## D6: tamper-evident, not tamper-proof (Dec 7)
 The audit log chains hashes. It catches edits and middle deletions. It doesn't stop a full rewrite, and the README says so.
+
+## D7: Google Cloud Run, private, with the app checking the token (Dec 7)
+Azure sign-in was blocked by the college tenant, so there is a second target. The service is private (no unauthenticated access) and reached through `gcloud run services proxy`. IAP's login page was not chosen: Google's docs say its default only admits users in an organization (Andrew's account has none), it needs a hand-made OAuth client, and it signs with ES256, which the standard library cannot check. Google's own docs say a receiving service should verify the token it gets, so `workbench/gauth.py` verifies the RS256 Google ID token against Google's published keys, and checks issuer, audience, expiry and verified email. That is hand-written verification code, public-key side only, with a strict padding check and tests for forged, expired and wrong-audience tokens. It has not been audited and not been run against a real Google token. Storage is a SQLite file on the instance's disk, wiped on scale to zero, so it is a demo; Cloud SQL would cost money and is left in NEXT.md.
+

@@ -1,5 +1,9 @@
 # Next
 
+- Run `deploy/gcp-cloudrun.sh` on Google Cloud, check sign-in through the proxy, and fix what it gets wrong (the proxy and the CSRF origin check are the likeliest). Check the Google ID token against a real token.
+- Get the signature check in `workbench/gauth.py` reviewed by someone who does crypto, or swap it for a vetted library (needs Andrew's OK).
+- Durable storage on Google Cloud (Cloud SQL or Firestore). Costs money, so ask first.
+- Look at GPU or batch work (Cloud Run GPUs or jobs) once the trial is upgraded, if other models are wanted.
 - Finish the Azure run: get sign-in past the admin approval (or use a directory Andrew controls), then check `/whoami` and the demo data. Re-run the fixed script end to end on a clean group.
 - Run the Azure skill against a real AI deployment and fix what the commands get wrong.
 - Send audit entries to a separate store so a full rewrite of the log can be detected.

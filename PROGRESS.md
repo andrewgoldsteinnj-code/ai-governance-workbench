@@ -13,3 +13,8 @@
 ## 2026-12-07: Azure first run and skill
 - First real run on an Azure for Students subscription. Three script bugs fixed in PR 3 (runtime name, region, sign-in command). Web app deploys and starts. Sign-in blocked by the college tenant's admin approval, so `/whoami` and the demo data were not seen on Azure.
 - Added `skills/azure-ai-deployment-check/`: a read-only Claude skill that maps an Azure AI account's settings to questionnaire answers, with tests that its commands are read only and its question IDs exist. Not yet run against a real deployment. Semgrep was skipped locally because Docker was not running.
+
+## 2026-12-07: Google Cloud Run port
+- Added `googleiam` sign-in: `workbench/gauth.py` verifies Google RS256 ID tokens with the standard library. Tests cover a good token and forged, expired, wrong-audience, wrong-algorithm, swapped-payload, loose-padding and unknown-key cases, plus sign-in through the real server. Test keys are generated in the test.
+- Added `Dockerfile`, `deploy/gcp-cloudrun.sh` (budget gate, private, max 1 instance) and `docs/gcp-setup.md`. Not run on Google Cloud. No cloud resources were created.
+

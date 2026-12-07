@@ -24,6 +24,9 @@ Open http://127.0.0.1:8000. In this local mode you are signed in as `dev@example
 ## Run it on Azure
 See [docs/azure-setup.md](docs/azure-setup.md). It uses the App Service Free plan with Microsoft Entra sign-in. It was run by hand once on 2026-12-07 on an Azure for Students subscription: the web app deployed and starts, but sign-in stopped at a college admin approval screen, so the signed-in pages have not been seen on Azure.
 
+## Run it on Google Cloud
+See [docs/gcp-setup.md](docs/gcp-setup.md). A private Cloud Run service with Google sign-in: the app verifies Google's ID token itself, using only the standard library. Written after Azure sign-in was blocked by the college tenant. **Not yet run on Google Cloud.**
+
 ## How it's built
 | Path | What it is |
 |---|---|
@@ -32,14 +35,17 @@ See [docs/azure-setup.md](docs/azure-setup.md). It uses the App Service Free pla
 | workbench/store.py | SQLite storage and the hash-chained audit log |
 | workbench/web.py | Sign-in identity, CSRF protection, pages, security headers |
 | workbench/vendor_risk.py, workbench/data/ | The questionnaire and scorer, copied from ai-vendor-risk (commit named at the top of the file) |
+| workbench/gauth.py | Checks a Google ID token (RS256) with the standard library, for Cloud Run |
 | deploy/azure-appservice.sh | One script to create the Azure resources and deploy |
+| deploy/gcp-cloudrun.sh, Dockerfile | One script to deploy a private Cloud Run service |
 | skills/azure-ai-deployment-check/ | A Claude skill that reads an Azure AI deployment's settings and drafts answers to the questionnaire. Read only. Not yet run against a real deployment |
 | tests/ | Rules, access control, escaping, CSRF, audit chain, and an end-to-end flow over real HTTP |
 
 Standard library only. No dependencies to install or update.
 
 ## Security choices worth knowing
-- Sign-in comes from Azure App Service, which runs the Microsoft login before a request reaches the app. The app reads the identity from the headers the platform sets and refuses any request without them.
+- On Cloud Run, Google refuses callers without the Invoker role, and the app also verifies the ID token signature, audience, expiry and verified email. The signature check is hand-written (public-key side only) and has not been independently audited.
+- Sign-in on Azure comes from App Service, which runs the Microsoft login before a request reaches the app. The app reads the identity from the headers the platform sets and refuses any request without them.
 - Every form post needs a token tied to the signed-in user, and a cross-site `Origin` is refused.
 - All user text is escaped on output, and the page policy blocks scripts and framing.
 - Reviewers can't review their own requests, and denied attempts are written to the audit log.
@@ -65,3 +71,4 @@ It needs bash, git, curl, python3 and Docker (Semgrep runs in its pinned image).
 - SR 26-2 isn't claimed: it leaves generative and agentic AI out of scope, and this app doesn't claim compliance with it.
 - Data lives in a SQLite file. On Azure that is on shared file storage, fine for a demo, not for production.
 - Partly run on Azure: deployed, sign-in not completed (see the Azure section).
+- Not yet run on Google Cloud: the script and the proxy path are untested. On Cloud Run the SQLite file is wiped when the service scales to zero.

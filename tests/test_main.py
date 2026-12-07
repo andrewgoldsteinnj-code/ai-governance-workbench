@@ -33,3 +33,13 @@ def test_seed_demo_and_second_reviewer_switch(tmp_path):
     assert wb.store.count_requests() == 2 and wb.second_reviewer_for_high is False
     wb2, _ = build(env(tmp_path, WORKBENCH_SEED_DEMO="1"))
     assert wb2.store.count_requests() == 2 and wb2.second_reviewer_for_high is True
+
+
+def test_googleiam_needs_reviewers_and_an_audience(tmp_path):
+    with pytest.raises(SystemExit, match="WORKBENCH_REVIEWERS"):
+        build(env(tmp_path, WORKBENCH_AUTH="googleiam", HOST="0.0.0.0", WORKBENCH_AUDIENCE="https://x.a.run.app"))
+    with pytest.raises(ValueError, match="WORKBENCH_AUDIENCE"):
+        build(env(tmp_path, WORKBENCH_AUTH="googleiam", HOST="0.0.0.0", WORKBENCH_REVIEWERS="r@example.test"))
+    wb, cfg = build(env(tmp_path, WORKBENCH_AUTH="googleiam", HOST="0.0.0.0", WORKBENCH_REVIEWERS="r@example.test",
+                        WORKBENCH_AUDIENCE="https://x.a.run.app"))
+    assert cfg.mode == "googleiam" and cfg.audience == "https://x.a.run.app"
