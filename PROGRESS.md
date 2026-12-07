@@ -51,3 +51,6 @@
 
 ## 2026-12-07: new clean repo
 - Recreated this repo from `main` only (DECISIONS D11). Old pull requests live in the private `ai-governance-workbench-archive`. Cloud Build re-pointed to this repo; this merge is the check that deploy on merge still works.
+
+## 2026-12-07: AWS option (script and guide, not run)
+- Added a `cognito` sign-in mode (`workbench/web.py`), Cognito token checks (`workbench/gauth.py`), a Lambda entry point (`workbench/aws_lambda.py`), `deploy/aws-lambda.sh` and `docs/aws-setup.md` (DECISIONS D12). `tests/test_aws.py` covers the sign-in flow, cookies, allowlist, CSRF and origin checks through fake Lambda events, and reads the script for its gates. Nothing was created on AWS.

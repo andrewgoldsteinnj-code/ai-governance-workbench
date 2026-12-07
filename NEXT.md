@@ -26,3 +26,7 @@
 - Demo: record a shorter 30 second cut for LinkedIn.
 - Demo: show the questionnaire's framework mapping (NIST AI RMF, ISO/IEC 42001) on screen in the video.
 - Run the real browser flow (`demo/build/record.mjs`) as a check after any change to headers or forms, since the HTTP-client tests missed the `Origin: null` problem.
+- Run `deploy/aws-lambda.sh` in AWS CloudShell, sign in for real, and fix what it gets wrong (the `Host` header in the origin check and role propagation are the likeliest).
+- AWS: durable storage (DynamoDB on demand, or S3 for the SQLite file with a single writer). Ask first if it costs money.
+- AWS: CloudFront and AWS WAF in front of the function URL for rate limits. Costs money, so ask first.
+- AWS: a deploy-on-merge pipeline like Cloud Build's, with GitHub OIDC and a role that may only update this function's code.

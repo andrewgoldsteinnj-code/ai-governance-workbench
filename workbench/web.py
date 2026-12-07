@@ -2,27 +2,36 @@
 
 No framework. Identity comes from Azure App Service sign-in headers (easyauth
 mode), from a Google-signed ID token checked here (googleiam mode, for Cloud
-Run) or, for local use only, from an environment variable (dev mode).
+Run), from an Amazon Cognito sign-in that this app runs itself (cognito mode,
+for AWS Lambda) or, for local use only, from an environment variable (dev mode).
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
 import re
+import secrets
 import sys
+import urllib.request
 from html import escape
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from . import risk
-from .gauth import GoogleKeys, TokenError, verify_id_token
+from .gauth import GoogleKeys, TokenError, cognito_keys, verify_cognito_token, verify_id_token
 from .core import ANSWERS, PolicyError, Workbench
 
 MAX_BODY = 128 * 1024
 # Sign-in names look like name@domain, or live.com#name@domain for some guest accounts.
 USER_RE = re.compile(r"^[\w.+\-@'#~ ]{1,200}$")
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+SESSION_COOKIE = "wb_id"     # cognito mode: the Cognito ID token, checked on every request
+LOGIN_COOKIE = "wb_login"    # cognito mode: state and PKCE verifier while sign-in is in progress
+COGNITO_DOMAIN_RE = re.compile(r"^https://[a-z0-9-]{1,63}\.auth\.[a-z0-9-]{1,30}\.amazoncognito\.com$")
+COGNITO_ISSUER_RE = re.compile(r"^https://cognito-idp\.[a-z0-9-]{1,30}\.amazonaws\.com/[\w-]{1,60}$")
 
 CSS = """
 body{font:16px/1.5 system-ui,sans-serif;margin:0;color:#1b1f24;background:#f6f7f9}
@@ -58,23 +67,45 @@ def tier_badge(tier: str | None) -> str:
     return f'<span class="tier {esc(tier)}">{esc(tier)}</span>' if tier in risk.TIERS else "-"
 
 
+def exchange_code(domain: str, form: dict) -> dict:
+    """Swap a sign-in code for tokens at the Cognito token endpoint. The domain is checked in Config."""
+    req = urllib.request.Request(domain + "/oauth2/token", data=urlencode(form).encode("ascii"), method="POST",
+                                 headers={"Content-Type": "application/x-www-form-urlencoded", "User-Agent": "workbench"})
+    with urllib.request.urlopen(req, timeout=5) as resp:  # noqa: S310 - https Cognito domain, checked in Config
+        return json.loads(resp.read(100_000))
+
+
 class Config:
     def __init__(self, mode: str, host: str, port: int, csrf_key: bytes, dev_user: str = "dev@example.test",
-                 audience: str = "", keys: GoogleKeys | None = None, allowed=()):
-        if mode not in ("easyauth", "googleiam", "dev"):
-            raise ValueError("WORKBENCH_AUTH must be easyauth, googleiam or dev")
+                 audience: str = "", keys: GoogleKeys | None = None, allowed=(), cognito: dict | None = None,
+                 exchange=exchange_code):
+        if mode not in ("easyauth", "googleiam", "cognito", "dev"):
+            raise ValueError("WORKBENCH_AUTH must be easyauth, googleiam, cognito or dev")
         if mode == "dev" and host not in LOOPBACK:
             raise ValueError("dev sign-in is only allowed when bound to 127.0.0.1")
         if mode == "googleiam" and not [a for a in audience.split(",") if a.strip()]:
             raise ValueError("WORKBENCH_AUDIENCE is required in googleiam mode (the service URL)")
         # Who may sign in at all in googleiam mode, lower case. Empty means nobody, so it must be set.
         self.allowed = frozenset(a.strip().lower() for a in allowed if "@" in a)
-        if mode == "googleiam" and not self.allowed:
-            raise ValueError("WORKBENCH_ALLOWED_USERS is required in googleiam mode (who may sign in)")
+        if mode in ("googleiam", "cognito") and not self.allowed:
+            raise ValueError(f"WORKBENCH_ALLOWED_USERS is required in {mode} mode (who may sign in)")
+        # cognito mode: domain (sign-in pages), issuer (user pool), client_id and public_url (this app's https URL).
+        c = {k: (v or "").strip().rstrip("/") for k, v in (cognito or {}).items()}
+        self.cognito = c
+        if mode == "cognito":
+            if not COGNITO_DOMAIN_RE.match(c.get("domain", "")):
+                raise ValueError("WORKBENCH_COGNITO_DOMAIN must be https://PREFIX.auth.REGION.amazoncognito.com")
+            if not COGNITO_ISSUER_RE.match(c.get("issuer", "")):
+                raise ValueError("WORKBENCH_COGNITO_ISSUER must be https://cognito-idp.REGION.amazonaws.com/POOL_ID")
+            if not re.fullmatch(r"[\w]{1,128}", c.get("client_id", "")):
+                raise ValueError("WORKBENCH_COGNITO_CLIENT_ID is required in cognito mode")
+            if not re.fullmatch(r"https://[\w.-]{1,253}", c.get("public_url", "")):
+                raise ValueError("WORKBENCH_PUBLIC_URL must be the app's https address, with no path")
+        self.exchange = exchange
         self.mode, self.host, self.port, self.csrf_key, self.dev_user = mode, host, port, csrf_key, dev_user.lower()
         # One or more accepted token audiences, comma separated.
         self.audience = tuple(a.strip() for a in audience.split(",") if a.strip())
-        self.keys = keys or GoogleKeys()
+        self.keys = keys or (cognito_keys(c["issuer"]) if mode == "cognito" else GoogleKeys())
 
 
 def identity(cfg: Config, headers) -> tuple[str, str] | None:
@@ -100,10 +131,45 @@ def identity(cfg: Config, headers) -> tuple[str, str] | None:
             print("sign-in refused: valid Google sign-in, but not on the allowlist", file=sys.stderr, flush=True)
             return None
         return email, sub
+    if cfg.mode == "cognito":
+        token = read_cookie(headers, SESSION_COOKIE)
+        if not token:
+            return None
+        try:
+            email, sub = verify_cognito_token(token, cfg.cognito["issuer"], cfg.cognito["client_id"], cfg.keys)
+        except TokenError as err:
+            print(f"sign-in refused: {err}", file=sys.stderr, flush=True)
+            return None
+        if not USER_RE.match(email) or email not in cfg.allowed:
+            print("sign-in refused: valid Cognito sign-in, but not on the allowlist", file=sys.stderr, flush=True)
+            return None
+        return email, sub
     name = headers.get("X-Dev-User") or cfg.dev_user
     if not USER_RE.match(name):
         return None
     return name.lower(), name.lower()
+
+
+def read_cookie(headers, name: str) -> str:
+    raw = headers.get("Cookie", "")
+    if not raw or len(raw) > 8192:
+        return ""
+    jar = SimpleCookie()
+    try:
+        jar.load(raw)
+    except CookieError:
+        return ""
+    return jar[name].value if name in jar else ""
+
+
+def cookie(name: str, value: str, path: str, max_age: int) -> str:
+    # Value is a JWT or URL-safe base64 text, so it needs no quoting. Secure: https only. Lax: sent on the
+    # top-level redirect back from the sign-in page, not on cross-site posts.
+    return f"{name}={value}; Path={path}; Max-Age={max_age}; Secure; HttpOnly; SameSite=Lax"
+
+
+def pkce_challenge(verifier: str) -> str:
+    return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode()
 
 
 def csrf_token(cfg: Config, pid: str) -> str:
@@ -141,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
         # repr() escapes control characters so a request cannot write fake lines into the log.
         sys.stderr.write("%s %s\n" % (repr(self.command)[1:-1], repr(self.path.split("?")[0])[1:-1]))
 
-    def send(self, status: int, body: str, ctype: str = "text/html; charset=utf-8", extra: dict | None = None):
+    def send(self, status: int, body: str, ctype: str = "text/html; charset=utf-8", extra=None):
         data = body.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", ctype)
@@ -152,7 +218,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "same-origin")
         self.send_header("Cache-Control", "no-store")
-        for k, v in (extra or {}).items():
+        # extra is a dict, or a list of pairs when a header repeats (two Set-Cookie lines).
+        for k, v in (extra.items() if isinstance(extra, dict) else extra or ()):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
@@ -194,8 +261,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, "ok", "text/plain; charset=utf-8")
         if path == "/static/style.css" and method == "GET":
             return self.send(200, CSS, "text/css; charset=utf-8")
+        if self.cfg.mode == "cognito" and path.startswith("/auth/"):
+            return self.cognito_route(method, path)
         who = identity(self.cfg, self.headers)
         if who is None:
+            if self.cfg.mode == "cognito" and method == "GET":
+                return self.redirect("/auth/login")
             return self.send(401, "Sign in required.", "text/plain; charset=utf-8")
         user, pid = who
         try:
@@ -210,6 +281,46 @@ class Handler(BaseHTTPRequestHandler):
                 tb = tb.tb_next
             sys.stderr.write(f"error: {type(e).__name__} at {tb.tb_frame.f_code.co_filename.rsplit('/', 1)[-1]}:{tb.tb_lineno}\n")
             self.error_page(500, "Something went wrong. Nothing was saved.", user)
+
+    # ---- cognito sign-in (authorization code with PKCE, public client, no client secret) ----
+    def cognito_route(self, method: str, path: str):
+        c = self.cfg.cognito
+        if method != "GET":
+            return self.send(405, "Method not allowed.", "text/plain; charset=utf-8")
+        if path == "/auth/login":
+            state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
+            query = urlencode({"response_type": "code", "client_id": c["client_id"], "scope": "openid email",
+                               "redirect_uri": c["public_url"] + "/auth/callback", "state": state,
+                               "code_challenge": pkce_challenge(verifier), "code_challenge_method": "S256"})
+            return self.send(303, "", extra=[("Location", f"{c['domain']}/oauth2/authorize?{query}"),
+                                             ("Set-Cookie", cookie(LOGIN_COOKIE, f"{state}.{verifier}", "/auth", 600))])
+        if path == "/auth/callback":
+            params = parse_qs(urlsplit(self.path).query, max_num_fields=10)
+            code, state = params.get("code", [""])[-1], params.get("state", [""])[-1]
+            saved_state, _, verifier = read_cookie(self.headers, LOGIN_COOKIE).partition(".")
+            if not code or not saved_state or not verifier or not hmac.compare_digest(state, saved_state):
+                print("sign-in refused: callback state missing or wrong", file=sys.stderr, flush=True)
+                return self.send(400, "Sign-in expired or was started elsewhere. Open the app again.",
+                                 "text/plain; charset=utf-8")
+            try:
+                tokens = self.cfg.exchange(c["domain"], {
+                    "grant_type": "authorization_code", "client_id": c["client_id"], "code": code,
+                    "redirect_uri": c["public_url"] + "/auth/callback", "code_verifier": verifier})
+                id_token = tokens.get("id_token", "") if isinstance(tokens, dict) else ""
+                verify_cognito_token(id_token, c["issuer"], c["client_id"], self.cfg.keys)
+            except Exception as e:  # noqa: BLE001 - log the type only, never the code or token
+                print(f"sign-in refused: token exchange failed ({type(e).__name__})", file=sys.stderr, flush=True)
+                return self.send(401, "Sign-in failed. Open the app again.", "text/plain; charset=utf-8")
+            return self.send(303, "", extra=[("Location", "/"),
+                                             ("Set-Cookie", cookie(SESSION_COOKIE, id_token, "/", 3600)),
+                                             ("Set-Cookie", cookie(LOGIN_COOKIE, "", "/auth", 0))])
+        if path == "/auth/logout":
+            query = urlencode({"client_id": c["client_id"], "logout_uri": c["public_url"] + "/auth/signed-out"})
+            return self.send(303, "", extra=[("Location", f"{c['domain']}/logout?{query}"),
+                                             ("Set-Cookie", cookie(SESSION_COOKIE, "", "/", 0))])
+        if path == "/auth/signed-out":
+            return self.send(200, "You are signed out.", "text/plain; charset=utf-8")
+        return self.send(404, "Not found.", "text/plain; charset=utf-8")
 
     def check_post(self, pid: str):
         origin = self.headers.get("Origin")
