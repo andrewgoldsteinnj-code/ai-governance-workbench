@@ -26,3 +26,6 @@
 
 ## 2026-12-07: independent review fixes
 - A fresh reviewer who had not seen the earlier reasoning read `gauth.py` and the sign-in path and ran forged tokens against it. No forgery, audience or allowlist bypass was found. Fixed four low findings with tests: look-alike Unicode emails, list-valued `iss` or `aud` crashing the handler, NaN or infinite times, and control characters in request-log lines. The rest are in NEXT.md. The review did not cover a live server, real Google tokens, Cloud Run header handling or the store and SQL.
+
+## 2026-12-07: local sign-in test
+- Ran the merged app on localhost in Cloud Shell and sent it a real Google ID token: nine checks matched what was expected (see docs/gcp-setup.md). Cloud Run and the proxy were not part of this test. The live service is still private and still on the earlier code.
