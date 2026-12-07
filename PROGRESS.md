@@ -23,3 +23,6 @@
 
 ## 2026-12-07: sign-in finding and allowlist
 - Found that Cloud Run hides the `Authorization` header from the app on a private service. Added `WORKBENCH_ALLOWED_USERS` (required in googleiam mode), refusal reasons in the log (never the token), and tests for an unlisted but valid Google sign-in. Deploy script passes the allowlist. Service still private; not opened to the internet.
+
+## 2026-12-07: independent review fixes
+- A fresh reviewer who had not seen the earlier reasoning read `gauth.py` and the sign-in path and ran forged tokens against it. No forgery, audience or allowlist bypass was found. Fixed four low findings with tests: look-alike Unicode emails, list-valued `iss` or `aud` crashing the handler, NaN or infinite times, and control characters in request-log lines. The rest are in NEXT.md. The review did not cover a live server, real Google tokens, Cloud Run header handling or the store and SQL.

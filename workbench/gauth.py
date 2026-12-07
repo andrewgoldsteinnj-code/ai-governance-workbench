@@ -15,6 +15,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import sys
 import threading
 import time
@@ -116,16 +117,22 @@ def verify_id_token(token: str, audience, keys: GoogleKeys, now: float | None = 
         raise TokenError("signature")
     now = time.time() if now is None else now
     exp, iat = claims.get("exp"), claims.get("iat")
-    if not isinstance(exp, (int, float)) or isinstance(exp, bool) or exp < now - SKEW:
+    if not isinstance(exp, (int, float)) or isinstance(exp, bool) or not math.isfinite(exp) or exp < now - SKEW:
         raise TokenError("expired")
+    if isinstance(iat, (int, float)) and not isinstance(iat, bool) and not math.isfinite(iat):
+        raise TokenError("issued in the future")
     if isinstance(iat, (int, float)) and not isinstance(iat, bool) and iat > now + SKEW:
         raise TokenError("issued in the future")
-    if claims.get("iss") not in ISSUERS:
+    iss, aud = claims.get("iss"), claims.get("aud")
+    if not isinstance(iss, str) or iss not in ISSUERS:
         raise TokenError("issuer")
-    if claims.get("aud") not in accepted:
+    if not isinstance(aud, str) or aud not in accepted:
         raise TokenError("audience")
     email, sub = claims.get("email"), claims.get("sub")
     if claims.get("email_verified") is not True or not isinstance(email, str) or not email:
+        raise TokenError("no verified email")
+    if not email.isascii():
+        # Unicode lower-casing can turn look-alike characters into ASCII ones, so only plain ASCII is accepted.
         raise TokenError("no verified email")
     if not isinstance(sub, str) or not sub:
         raise TokenError("no subject")
