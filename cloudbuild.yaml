@@ -24,10 +24,15 @@ steps:
     entrypoint: bash
     args: ["-c", "pip install --no-cache-dir -q -r requirements-dev.txt && pytest -q"]
 
-  - id: guard-before
+  - id: guard-before-read
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: bash
-    args: ["deploy/cloudbuild-guard.sh", "${_SERVICE}", "${_REGION}", "${PROJECT_ID}"]
+    args: ["deploy/cloudbuild-guard.sh", "${_SERVICE}", "${_REGION}", "${PROJECT_ID}", "/workspace/guard-before"]
+
+  - id: guard-before
+    name: python:3.12-slim
+    entrypoint: python3
+    args: ["-I", "deploy/cloudbuild_guard.py", "/workspace/guard-before/service.json", "/workspace/guard-before/policy.json"]
 
   - id: build
     name: gcr.io/cloud-builders/docker
@@ -50,7 +55,12 @@ steps:
       - --max-instances=1
       - --quiet
 
-  - id: guard-after
+  - id: guard-after-read
     name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
     entrypoint: bash
-    args: ["deploy/cloudbuild-guard.sh", "${_SERVICE}", "${_REGION}", "${PROJECT_ID}"]
+    args: ["deploy/cloudbuild-guard.sh", "${_SERVICE}", "${_REGION}", "${PROJECT_ID}", "/workspace/guard-after"]
+
+  - id: guard-after
+    name: python:3.12-slim
+    entrypoint: python3
+    args: ["-I", "deploy/cloudbuild_guard.py", "/workspace/guard-after/service.json", "/workspace/guard-after/policy.json"]

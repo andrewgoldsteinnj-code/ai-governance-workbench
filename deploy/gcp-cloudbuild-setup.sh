@@ -81,7 +81,7 @@ gcloud run services add-iam-policy-binding "$SERVICE" --project "$PROJECT" --reg
   --member "serviceAccount:$SA" --role roles/run.developer --quiet >/dev/null
 # Run the new revision as the service's existing identity.
 gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" --project "$PROJECT" \
-  --member "serviceAccount:$SA" --role roles/iam.serviceAccountUser --quiet >/dev/null
+  --member "serviceAccount:$SA" --role roles/iam.serviceAccountUser --condition=None --quiet >/dev/null
 # Push images to this one repository.
 gcloud artifacts repositories add-iam-policy-binding "$AR_REPO" --project "$PROJECT" --location "$REGION" \
   --member "serviceAccount:$SA" --role roles/artifactregistry.writer --quiet >/dev/null
@@ -92,6 +92,11 @@ for role in roles/logging.logWriter roles/serviceusage.serviceUsageConsumer; do
 done
 
 echo "GitHub connection $CONNECTION..."
+# Google's own Cloud Build agent stores the GitHub token in Secret Manager. The gcloud flow does not grant
+# this by itself (first real run, Dec 7: "could not assert Secret Manager permissions").
+gcloud projects add-iam-policy-binding "$PROJECT" \
+  --member "serviceAccount:service-${NUM}@gcp-sa-cloudbuild.iam.gserviceaccount.com" \
+  --role roles/secretmanager.admin --condition=None --quiet >/dev/null
 if ! gcloud builds connections describe "$CONNECTION" --project "$PROJECT" --region "$REGION" >/dev/null 2>&1; then
   echo "gcloud will print a link. Open it, sign in to GitHub and authorize the Cloud Build GitHub App."
   echo "When GitHub asks which repositories, choose 'Only select repositories' and pick $GITHUB_REPO only."

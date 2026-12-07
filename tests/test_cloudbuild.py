@@ -20,7 +20,8 @@ def step_ids():
 
 def test_tests_and_guard_run_before_the_deploy():
     ids = step_ids()
-    assert ids == ["tests", "guard-before", "build", "push", "deploy", "guard-after"]
+    assert ids == ["tests", "guard-before-read", "guard-before", "build", "push", "deploy",
+                   "guard-after-read", "guard-after"]
 
 
 def test_pipeline_only_changes_the_code():
@@ -46,8 +47,15 @@ def test_setup_trigger_is_main_only_and_waits_for_approval():
 def test_setup_makes_no_keys_and_no_broad_roles():
     assert "keys create" not in SETUP
     for role in ("roles/owner", "roles/editor", "roles/run.admin", "roles/iam.serviceAccountTokenCreator",
-                 "roles/secretmanager", "roles/storage.admin"):
+                 "roles/storage.admin"):
         assert role not in SETUP, role
+    # Secret Manager rights go only to Google's Cloud Build agent, never to workbench-ci.
+    grants = re.findall(r'--member "([^"]+)"[^\n]*\n?[^\n]*--role (roles/secretmanager[.\w]*)', SETUP)
+    assert grants == [("serviceAccount:service-${NUM}@gcp-sa-cloudbuild.iam.gserviceaccount.com", "roles/secretmanager.admin")]
+
+
+def test_setup_conditional_policies_need_condition_none():
+    assert "--role roles/iam.serviceAccountUser --condition=None" in SETUP
     project_roles = re.findall(r"for role in ([^;]+);", SETUP)
     assert project_roles == ["roles/logging.logWriter roles/serviceusage.serviceUsageConsumer"]
 
@@ -109,6 +117,7 @@ def test_guard_refuses_an_empty_description(tmp_path):
 
 
 def fake_gcloud(tmp_path, name, svc, policy, describe_fails=False):
+    """Runs the read step with a fake gcloud, then the Python check on what it wrote, as the pipeline does."""
     work = tmp_path / name
     bindir = work / "bin"
     bindir.mkdir(parents=True)
@@ -120,14 +129,27 @@ def fake_gcloud(tmp_path, name, svc, policy, describe_fails=False):
                       f'case "$*" in *get-iam-policy*) cat {work}/p.json;; *describe*) {describe};; *) exit 2;; esac\n')
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
     env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}")
-    return subprocess.run(["bash", str(GUARD_SH), "ai-workbench", "us-central1", "p"],
+    out = work / "guard"
+    read = subprocess.run(["bash", str(GUARD_SH), "ai-workbench", "us-central1", "p", str(out)],
                           capture_output=True, text=True, env=env)
+    if read.returncode:
+        return read
+    return subprocess.run([sys.executable, "-I", str(GUARD), str(out / "service.json"), str(out / "policy.json")],
+                          capture_output=True, text=True)
 
 
-def test_guard_script_with_fake_gcloud(tmp_path):
+def test_guard_steps_with_fake_gcloud(tmp_path):
     assert fake_gcloud(tmp_path, "ok", service(), PRIVATE).returncode == 0
     public = {"bindings": [{"role": "roles/run.invoker", "members": ["allUsers"]}]}
     r = fake_gcloud(tmp_path, "public", service(), public)
     assert r.returncode == 1 and "allUsers" in r.stderr
     r = fake_gcloud(tmp_path, "missing", service(), PRIVATE, describe_fails=True)
     assert r.returncode == 1 and "not found" in r.stderr
+
+
+def test_python_runs_only_in_python_images():
+    """Google's slim gcloud image has no python3 (first real run, Dec 7)."""
+    for block in PIPELINE.split("- id: ")[1:]:
+        if "cloudsdktool" in block:
+            assert "python" not in block, block.splitlines()[0]
+    assert "python" not in GUARD_SH.read_text().split("set -euo pipefail")[1]
