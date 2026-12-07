@@ -13,7 +13,7 @@ Read DECISIONS.md before starting work. Log finished work in PROGRESS.md.
 - Plain writing: no em dashes, no filler. `tests/test_content.py` checks the em dash rule.
 - Domains and addresses in demo data use the reserved `.example` or `.test` names.
 - The README says it was built with Claude Code and reviewed by Andrew Goldstein, and lists known limits. Don't claim anything about Azure that wasn't run.
-- Andrew reviews and merges every change. Small and done beats big. New ideas go in NEXT.md.
+- Andrew reviews every change. Claude may merge a PR only after Andrew says yes to that PR in chat, GitHub shows no conflicts, and `scripts/check.sh` passes on it merged with the latest main (DECISIONS D10). A merge to main deploys to Cloud Run. Small and done beats big. New ideas go in NEXT.md.
 
 ## Workflow
 - Work on a feature branch and open a draft PR. Never push to main.

@@ -15,14 +15,15 @@ How can Claude get changes onto the Cloud Run service without anyone pasting a k
 - *GitHub Actions with Workload Identity Federation.* No stored secret at all: GitHub's signed job token is swapped for a one-hour Google token. The cleanest. But Actions jobs on this account do not start ("recent account payments have failed or your spending limit needs to be increased"), so it cannot run until that is fixed on GitHub.
 - *A Cloud Build trigger connected to the repo.* Google watches the repo and runs `cloudbuild.yaml` in your project, on your credits. You approve the Cloud Build GitHub App in your browser, and Google keeps the GitHub token it gets in Secret Manager in your project ([how the connection works](https://docs.cloud.google.com/build/docs/automating-builds/github/connect-repo-github)). Builds get 2,500 free build-minutes a month at the default size ([pricing](https://cloud.google.com/build/pricing)). No Google credential ever goes to GitHub or to Claude.
 
-## Choice: Cloud Build trigger, with your approval on every deploy
-- Claude never holds a Google credential. Claude opens a PR, Andrew merges, Andrew approves the build, Google deploys.
+## Choice: Cloud Build trigger, deploy on merge
+- Claude never holds a Google credential. Claude opens a PR, Andrew says yes, the PR is merged, Google tests and deploys.
+- Until Dec 7 each build also waited for Andrew to click Approve in Google Cloud. That step was dropped at Andrew's request (DECISIONS D10); see "What deploys without a click" below.
 - It works today, without the GitHub billing fix.
-- It keeps the rule that Andrew reviews and merges every change, and adds a second human gate on Google's side.
+- It keeps the rule that nothing merges without Andrew's yes.
 - Trade-off: one stored secret exists (the GitHub App token), held by Google in your project and read only by Google's Cloud Build agent. The Actions route has none, and is the move once GitHub billing is fixed (NEXT.md).
 
 ## Improvements found while planning, and built in
-- **Approval on every build.** This repo is private on GitHub's free plan, so `main` cannot be protected (GitHub answers "Upgrade to GitHub Pro"). Anyone with write access, including Claude's GitHub access, could push to `main`. With `--require-approval` nothing deploys until you click Approve in Google Cloud.
+- **Approval on every build (dropped Dec 7, D10).** This repo is private on GitHub's free plan, so `main` cannot be protected (GitHub answers "Upgrade to GitHub Pro"). Anyone with write access, including Claude's GitHub access, could push to `main`. `--require-approval` made every build wait for a click in Google Cloud. It is now off.
 - **Guard before and after the deploy** (`deploy/cloudbuild-guard.sh`, `deploy/cloudbuild_guard.py`). Refuses if the service is public (an `allUsers` or `allAuthenticatedUsers` entry, or the Invoker check turned off), is not in `googleiam` mode, has an empty allowlist, or allows more than one instance. It never creates a service.
 - **Code only.** The deploy step sets the image and `--max-instances=1`. It does not touch settings, the allowlist or who may open the app, so no emails sit in the repo or the trigger.
 - **Least privilege.** `workbench-ci` gets Cloud Run Developer on this one service (it can update the service but cannot change who may call it), Artifact Registry Writer on one repository, Service Account User on the service's own identity, and log writing. No keys, no Owner or Editor, and its roles do not expire, unlike `workbench-deployer`'s.
@@ -31,7 +32,7 @@ How can Claude get changes onto the Cloud Run service without anyone pasting a k
 ## Steps (you, in Cloud Shell)
 1. Merge this PR, then get the new code into Cloud Shell (`git pull`, or upload as before).
 2. Run `bash deploy/gcp-cloudbuild-setup.sh`. It asks about the budget alert and the project, then creates the pieces above. During the GitHub step, open the link it prints, authorize the Cloud Build GitHub App, and choose **Only select repositories** with just this repo.
-3. Start the first run: `gcloud builds triggers run workbench-deploy-main --region us-central1 --branch main`. Approve it in the console (the script prints the link).
+3. Start the first run: `gcloud builds triggers run workbench-deploy-main --region us-central1 --branch main`, or merge anything to main.
 4. If it fails, send Claude the step name and the error. If the deploy step says permission denied, grant `roles/run.developer` on the project instead of the one service (a wider grant), and tell Claude.
 
 ## First real run (Dec 7)
@@ -41,10 +42,19 @@ Claude drove Cloud Shell; Andrew clicked the GitHub and approval prompts.
 - The Cloud Build GitHub App was first installed on all repositories by mistake and was changed to this repository only a few minutes later, before any trigger existed.
 - First approved build (`4eec8c1`): tests passed in Cloud Build, then the guard stopped the build because Google's slim gcloud image has no `python3`. It failed closed and nothing was deployed. The guard is now two steps: read with gcloud, check with Python. The Python check was run by hand in Cloud Shell against the live service and passed (private, googleiam, allowlist, 1 instance). Anonymous requests still get 403.
 
+- Second approved build (`c9e0a69`): all 8 steps passed, both guards included. Revision `ai-workbench-00009-vc6` serves image tag `c9e0a69`. A check from Cloud Shell afterwards: guard passes, anonymous request gets 403.
+
+## What deploys without a click (D10)
+Google's pipeline checks only this, on every push to main: the tests pass, the service is still private and in `googleiam` mode with an allowlist and one instance at most (before and after the deploy), and the deploy changes the image only. It does not check for merge conflicts, secrets, vulnerable dependencies or what the code does.
+
+Those checks happen before the merge instead. Before Claude asks Andrew for a yes, it runs `scripts/check.sh` (tests, secret scan, dependency scan, Semgrep when Docker runs) on the PR branch merged with the latest main, confirms GitHub reports the PR as mergeable, and puts the results in the PR. Claude merges only after Andrew says yes to that PR in chat.
+
+What this gives up: nothing on Google's side now stops a push to `main` that skipped Andrew, including one made with Claude's GitHub access. Only Claude's rules (never push to main, merge only on Andrew's yes) stand in the way. The guard still keeps the service private, but the deployed code runs as the service's identity, the project's default compute account, whose roles were not checked. To put the click back: `gcloud builds triggers update github workbench-deploy-main --region us-central1 --require-approval`.
+
 ## Risks and limits
-- Not run on a real project. The role list follows Google's docs and skills, not a test.
+- The role list follows Google's docs and skills and worked on one real project.
 - The base images (`python:3.12-slim`, Google's builder images) are pulled by tag, not pinned by digest.
-- The approval click is only as good as what you look at: check the commit in the build's details before approving.
+- Without the approval step, a push to `main` deploys. Review happens at the yes in chat, before the merge.
 - The trigger's GitHub token in Secret Manager can read the repos you allowed the app to see.
 
 ## Take it down

@@ -1,4 +1,4 @@
-# Deploy on merge: Cloud Build runs this after a push to main, once Andrew approves the build.
+# Deploy on merge: Cloud Build runs this after every push to main (no approval step, DECISIONS D10).
 # Set up by deploy/gcp-cloudbuild-setup.sh. Explained in docs/gcp-deploy-pipeline.md (DECISIONS D8).
 #
 # It runs as the workbench-ci service account, which may update this one service and nothing else.
