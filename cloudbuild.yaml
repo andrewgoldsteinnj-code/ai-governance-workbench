@@ -1,0 +1,56 @@
+# Deploy on merge: Cloud Build runs this after a push to main, once Andrew approves the build.
+# Set up by deploy/gcp-cloudbuild-setup.sh. Explained in docs/gcp-deploy-pipeline.md (DECISIONS D8).
+#
+# It runs as the workbench-ci service account, which may update this one service and nothing else.
+# It changes the code only. The sign-in settings, the allowlist and who may open the app stay as
+# they are on the service, and the guard refuses to deploy if the service is public or not in
+# googleiam mode. It never creates a service. Not yet run on Google Cloud.
+substitutions:
+  _SERVICE: ai-workbench
+  _REGION: us-central1
+  _AR_REPO: workbench
+  _IMAGE: ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:${COMMIT_SHA}
+
+options:
+  dynamicSubstitutions: true
+  # Needed when a build runs as its own service account. Logs go to Cloud Logging only.
+  logging: CLOUD_LOGGING_ONLY
+
+timeout: 900s
+
+steps:
+  - id: tests
+    name: python:3.12-slim
+    entrypoint: bash
+    args: ["-c", "pip install --no-cache-dir -q -r requirements-dev.txt && pytest -q"]
+
+  - id: guard-before
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args: ["deploy/cloudbuild-guard.sh", "${_SERVICE}", "${_REGION}", "${PROJECT_ID}"]
+
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "--tag", "${_IMAGE}", "."]
+
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args: ["push", "${_IMAGE}"]
+
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_IMAGE}
+      - --region=${_REGION}
+      - --project=${PROJECT_ID}
+      - --max-instances=1
+      - --quiet
+
+  - id: guard-after
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args: ["deploy/cloudbuild-guard.sh", "${_SERVICE}", "${_REGION}", "${PROJECT_ID}"]

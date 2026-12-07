@@ -38,6 +38,7 @@ See [docs/gcp-setup.md](docs/gcp-setup.md). A private Cloud Run service with Goo
 | workbench/gauth.py | Checks a Google ID token (RS256) with the standard library, for Cloud Run |
 | deploy/azure-appservice.sh | One script to create the Azure resources and deploy |
 | deploy/gcp-cloudrun.sh, Dockerfile | One script to deploy a private Cloud Run service |
+| cloudbuild.yaml, deploy/gcp-cloudbuild-setup.sh | Deploy on merge with Cloud Build, after Andrew approves each build, with a guard that refuses a public service. Not yet run |
 | skills/azure-ai-deployment-check/ | A Claude skill that reads an Azure AI deployment's settings and drafts answers to the questionnaire. Read only. Not yet run against a real deployment |
 | tests/ | Rules, access control, escaping, CSRF, audit chain, and an end-to-end flow over real HTTP |
 
@@ -71,4 +72,5 @@ It needs bash, git, curl, python3 and Docker (Semgrep runs in its pinned image).
 - SR 26-2 isn't claimed: it leaves generative and agentic AI out of scope, and this app doesn't claim compliance with it.
 - Data lives in a SQLite file. On Azure that is on shared file storage, fine for a demo, not for production.
 - Partly run on Azure: deployed, sign-in not completed (see the Azure section).
+- Deploy on merge (`cloudbuild.yaml`) is written and tested with a fake `gcloud` only, not run on Google Cloud.
 - Google Cloud is only partly run: deployed once with fixes after the first run, and the signed-in pages through the proxy are not fully checked. On Cloud Run the SQLite file is wiped when the service scales to zero.

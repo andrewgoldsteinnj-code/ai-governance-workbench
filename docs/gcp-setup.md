@@ -51,6 +51,9 @@ Not covered: the Cloud Run front end and `gcloud run services proxy` themselves.
 - The app fetches Google's public keys over the internet on first use. If that fails, every request is refused (fails closed).
 - Cloud Build stores the built image in Artifact Registry, which has a small storage cost. Delete it when you tear down.
 
+## Deploy on merge
+After the service exists, `deploy/gcp-cloudbuild-setup.sh` sets up a Cloud Build trigger so a merge to main deploys new code once you approve it. See [gcp-deploy-pipeline.md](gcp-deploy-pipeline.md).
+
 ## Take it down
 ```
 gcloud run services delete ai-workbench --region us-central1
