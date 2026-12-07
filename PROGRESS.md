@@ -32,3 +32,7 @@
 
 ## 2026-12-07: deploy on merge (Cloud Build)
 - Researched Google's Cloud Run MCP server, google/skills and GitHub deploy routes. Added `cloudbuild.yaml` (tests, guard, build, push, deploy, guard), `deploy/gcp-cloudbuild-setup.sh` (keyless `workbench-ci`, image repo with cleanup, GitHub connection, main-only trigger that needs approval) and `docs/gcp-deploy-pipeline.md`. The guard is tested with JSON fixtures and a fake `gcloud`. Nothing was created on Google Cloud.
+## 2026-12-07: recorded demo
+- Added `demo/`: a captioned walkthrough video (about 1 minute 50 seconds, no sound) and a click-through replay page, both static, both from a run of the real app with fictional people and vendors. The page has its own CSP and makes no network calls. The recording script is `demo/build/record.mjs`.
+- Recording found a real bug: the app's `Referrer-Policy: no-referrer` made browsers send `Origin: null`, which the origin check refused, so every form failed in a real browser. Changed to `same-origin` with a test that keeps `null` refused (DECISIONS D8). Not yet re-checked on Azure or Cloud Run.
+- Nothing was published. Putting it on GitHub Pages is a separate pull request on the public site repo.

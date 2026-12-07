@@ -14,6 +14,9 @@ Most companies can't say which AI tools their staff use, who approved them, or w
 4. **Inventory.** Approved tools with the date each must be reviewed again (Low 24 months, Medium 12, High 6).
 5. **Audit log.** Every step is recorded, including denied attempts. Each entry holds the hash of the one before it, so editing or removing an entry in the middle breaks the chain, and the log page says so.
 
+## Recorded demo
+A captioned video and a click-through replay of the whole flow, with fictional data, as plain static files. See [demo/README.md](demo/README.md). It is meant for GitHub Pages on the public portfolio site, not for this private repo.
+
 ## Run it on your computer
 ```
 pip install -r requirements-dev.txt     # only needed for the tests
@@ -42,7 +45,7 @@ See [docs/gcp-setup.md](docs/gcp-setup.md). A private Cloud Run service with Goo
 | skills/azure-ai-deployment-check/ | A Claude skill that reads an Azure AI deployment's settings and drafts answers to the questionnaire. Read only. Not yet run against a real deployment |
 | tests/ | Rules, access control, escaping, CSRF, audit chain, and an end-to-end flow over real HTTP |
 
-Standard library only. No dependencies to install or update.
+Standard library only. No dependencies to install or update. (The demo's recording script uses Playwright and ffmpeg on the developer's machine only; the app and the demo page do not.)
 
 ## Security choices worth knowing
 - On Cloud Run, Google refuses callers without the Invoker role, and the app also verifies the ID token signature, audience, expiry and verified email. The signature check is hand-written (public-key side only) and has not been independently audited.
