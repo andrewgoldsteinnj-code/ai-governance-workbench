@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+<title>AI Governance Workbench: recorded demo</title>
+<link rel="stylesheet" href="replay.css">
+</head>
+<body>
+<header>
+  <p class="kicker">Recorded demo</p>
+  <h1>AI Governance Workbench</h1>
+  <p class="lead">A small web app for approving AI tools: request, vendor assessment, decision, inventory and a tamper-evident audit log. Built with Claude Code, reviewed by Andrew Goldstein.</p>
+  <p class="note">This page is a recording. Every person, vendor and answer is fictional, the screens were captured from a local run on 2026-12-07, and nothing here connects to a live service.</p>
+</header>
+<main>
+  <section aria-labelledby="video-h">
+    <h2 id="video-h">Watch the walkthrough (about 1 minute 50 seconds, captions, no sound)</h2>
+    <video controls preload="none" poster="poster.png" width="1280" height="720">
+      <source src="walkthrough.mp4" type="video/mp4">
+      Your browser can't play this video. The click-through below shows the same steps.
+    </video>
+  </section>
+  <section aria-labelledby="click-h">
+    <h2 id="click-h">Or click through it</h2>
+    <noscript><p class="note">The click-through needs JavaScript. The video above shows the same steps.</p></noscript>
+    <div id="replay" hidden>
+      <p id="count" class="muted" aria-live="polite"></p>
+      <h3 id="step-title"></h3>
+      <div id="stage"></div>
+      <p id="step-text"></p>
+      <div class="nav">
+        <button type="button" id="prev">Back</button>
+        <button type="button" id="next">Next</button>
+        <span class="muted">Arrow keys work too.</span>
+      </div>
+      <ol id="steps" class="steps" aria-label="All steps"></ol>
+    </div>
+  </section>
+</main>
+<footer>
+  <p>Static page: no server, no tracking, no cookies, no third-party scripts. The source code is in a private repository for now.</p>
+</footer>
+<script src="steps.js"></script>
+<script src="replay.js"></script>
+</body>
+</html>
