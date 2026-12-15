@@ -34,3 +34,8 @@
 - AWS: durable storage (DynamoDB on demand, or S3 for the SQLite file with a single writer). Ask first if it costs money.
 - AWS: CloudFront and AWS WAF in front of the function URL for rate limits. Costs money, so ask first.
 - AWS: a deploy-on-merge pipeline like Cloud Build's, with GitHub OIDC and a role that may only update this function's code.
+- Cost and routing: read one real billing export shape (cloud provider CSV) and map its tags to request ids.
+- Cost and routing: replace the catalog's made-up quality scores with results from ai-eval-harness, and record the score's date and suite next to each.
+- Cost and routing: wire the report into the web app as a reviewers-only page, after the KRI page pull request settles.
+- Cost and routing: reconcile the router's estimated cost with the real bill, and save the decision log outside the process.
+- Cost and routing: a month over month trend for the KRIs once there are two months of data.

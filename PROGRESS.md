@@ -66,3 +66,10 @@
 
 ## 2026-12-15: model cards, vendor records, more KRI rows
 - Added `model_cards` and `vendor_records` tables, the card form on the request page, the `/vendors` page, five new KRI rows, demo data and docs. DECISIONS D14. 191 tests. Nothing deployed or merged.
+
+## 2026-12-15: AI cost and return tracker, and a risk-aware router
+- Added `workbench/aicost.py` (join of a tagged bill to the inventory, value claims, KRIs, one page report), `workbench/router.py` (tier limits, cheapest model inside them, budget caps, fail closed, hash-chained decision log), `workbench/aicost_sample.py` (fictional inventory built through the real workbench rules) and synthetic data in `workbench/data/aicost/`. Sample outputs in `examples/aicost/`, guide in `docs/ai-cost-and-routing.md`, decision D15.
+- Not wired into the web app. All numbers and quality scores are synthetic. No model was run and nothing was deployed.
+
+## 2026-12-15: stacked the KRI/cards/vendors branch and the cost tracker/router branch
+- Merged both draft branches onto one branch so they can be reviewed and run together. The cost tracker and router decision was D13 on its branch; it is D15 here because D13 and D14 belong to the KRI, cards and vendors work. No code changed apart from that number in comments, the docs and the sample report. Nothing deployed or merged.
