@@ -1,0 +1,7 @@
+request_id,outcome_label,outcomes,claimed_value_usd,measured_value_usd,measured_basis
+1,meeting summaries,3100,9300.00,4650.00,Time study of 40 summaries (fictional): half the minutes the owner assumed
+2,customer emails sent,2300,6900.00,,
+3,claim letters drafted,2800,21000.00,,
+4,support tickets resolved,12400,62000.00,31000.00,Sample of 500 tickets checked by a lead (fictional): 50% needed a person to redo them
+5,pull requests assisted,1100,5500.00,,
+6,tickets tagged,9800,2450.00,2300.00,Spot check of 300 tags (fictional): 94% correct

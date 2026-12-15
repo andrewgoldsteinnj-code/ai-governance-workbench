@@ -1,0 +1,16 @@
+{
+  "label": "SYNTHETIC. Made-up models, prices and quality scores for the router demo. Not real prices, not real benchmark results.",
+  "unit": "US dollars per million tokens (made up)",
+  "models": [
+    {"name": "local-small", "input_per_mtok": 0.0, "output_per_mtok": 0.0, "quality": 62,
+     "approved_tiers": ["Low"], "note": "Stand-in for a small model run on our own machine. Price is zero (electricity not counted)."},
+    {"name": "cloud-small", "input_per_mtok": 0.20, "output_per_mtok": 0.80, "quality": 68,
+     "approved_tiers": ["Low", "Medium"], "note": "Cheap hosted model."},
+    {"name": "cloud-unvetted", "input_per_mtok": 0.50, "output_per_mtok": 2.00, "quality": 88,
+     "approved_tiers": ["Low"], "note": "Scores well but the vendor review only covers Low tier use."},
+    {"name": "cloud-mid", "input_per_mtok": 1.00, "output_per_mtok": 4.00, "quality": 80,
+     "approved_tiers": ["Low", "Medium"], "note": "Mid-priced hosted model."},
+    {"name": "cloud-large", "input_per_mtok": 5.00, "output_per_mtok": 20.00, "quality": 93,
+     "approved_tiers": ["Low", "Medium", "High"], "note": "Most capable, and the only one the vendor review covers for High tier."}
+  ]
+}

@@ -57,3 +57,7 @@
 
 ## 2026-12-07: AWS script run against the moto simulator
 - Ran `deploy/aws-lambda.sh` against a local moto server in a throwaway environment (moto is not a repo dependency). Fixed the app client step for AWS CLI v1, which downloads `https://` arguments; made the final check fail on any unexpected answer; accepted the exact string `"true"` for Cognito's `email_verified`. Added `tests/test_aws_moto.py`, skipped unless moto is installed. Details in docs/aws-setup.md.
+
+## 2026-12-15: AI cost and return tracker, and a risk-aware router
+- Added `workbench/aicost.py` (join of a tagged bill to the inventory, value claims, KRIs, one page report), `workbench/router.py` (tier limits, cheapest model inside them, budget caps, fail closed, hash-chained decision log), `workbench/aicost_sample.py` (fictional inventory built through the real workbench rules) and synthetic data in `workbench/data/aicost/`. Sample outputs in `examples/aicost/`, guide in `docs/ai-cost-and-routing.md`, decision D13.
+- Not wired into the web app. All numbers and quality scores are synthetic. No model was run and nothing was deployed.
