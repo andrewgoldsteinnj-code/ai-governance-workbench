@@ -18,6 +18,8 @@ ANSWERS = ("yes", "partial", "no", "unknown", "na")
 DECISIONS = {"approve": "approved", "conditional": "conditional", "reject": "rejected"}
 OPEN_STATES = ("submitted", "assessed")
 MAX_LEN = {"tool_name": 100, "vendor": 100, "use_case": 1000, "note": 1000, "answer_note": 300}
+STALE_OPEN_DAYS = 14   # an open request older than this counts as stale (judgment call, DECISIONS D13)
+REVIEW_SOON_DAYS = 30  # a review due within this many days counts as due soon
 DEMO_REQUESTER = "demo.requester@example.test"
 DEMO_REVIEWER = "demo.reviewer@example.test"
 
@@ -36,6 +38,10 @@ def add_months(d: date, months: int) -> date:
     return date(year, month, min(d.day, calendar.monthrange(year, month)[1]))
 
 
+def add_days(d: date, days: int) -> date:
+    return date.fromordinal(d.toordinal() + days)
+
+
 class Workbench:
     def __init__(self, store: Store, reviewers: set[str], second_reviewer_for_high: bool = True):
         self.store = store
@@ -48,6 +54,33 @@ class Workbench:
 
     def is_reviewer(self, user: str) -> bool:
         return user in self.reviewers
+
+    # ---- key risk indicators --------------------------------------------
+    def kri(self) -> dict:
+        """Counts for the dashboard, worked out from the requests and the audit log. Read only."""
+        today = date.fromisoformat(self.store.now()[:10])
+        rows = self.store.list_requests()
+        inventory = [r for r in rows if r["state"] in ("approved", "conditional")]
+        open_ages = [(today - date.fromisoformat(r["created_at"][:10])).days
+                     for r in rows if r["state"] in OPEN_STATES]
+        soon = add_days(today, REVIEW_SOON_DAYS)
+        due = [date.fromisoformat(r["review_due"]) for r in inventory]
+        return {
+            "total": len(rows),
+            "by_state": {s: sum(r["state"] == s for r in rows)
+                         for s in ("submitted", "assessed", "approved", "conditional", "rejected")},
+            "inventory_by_tier": {t: sum(r["final_tier"] == t for r in inventory)
+                                  for t in ("Low", "Medium", "High")},
+            "open_count": len(open_ages),
+            "open_stale": sum(a > STALE_OPEN_DAYS for a in open_ages),
+            "oldest_open_days": max(open_ages, default=None),
+            "reviews_overdue": sum(d < today for d in due),
+            "reviews_due_soon": sum(today <= d <= soon for d in due),
+            "risk_accepted": sum(bool(r["risk_acceptance"]) for r in inventory),
+            "with_hard_stops": sum(bool(r["hard_stops"]) for r in inventory),
+            "denied_attempts": self.store.count_audit("denied."),
+            "audit_chain_ok": self.store.verify_audit()[0],
+        }
 
     # ---- intake ---------------------------------------------------------
     def clean_intake(self, form: dict) -> dict:

@@ -202,6 +202,12 @@ class Store:
             self._audit(c, actor, action, request_id, detail)
 
     # ---- audit ----------------------------------------------------------
+    def count_audit(self, action_prefix: str) -> int:
+        """How many audit rows have an action that starts with the prefix, such as 'denied.'."""
+        with self._read() as c:
+            return c.execute("SELECT COUNT(*) FROM audit WHERE substr(action, 1, ?) = ?",
+                             (len(action_prefix), action_prefix)).fetchone()[0]
+
     def audit_rows(self, limit: int = 500) -> list[dict]:
         with self._read() as c:
             rows = c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,)).fetchall()

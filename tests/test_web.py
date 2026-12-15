@@ -252,3 +252,15 @@ def test_whoami_tells_reviewers_apart(srv):
     server, _ = srv
     assert "You are a reviewer" in call(server, "GET", "/whoami", REVIEWER)[1]
     assert "not a reviewer" in call(server, "GET", "/whoami", USER)[1]
+
+
+def test_kri_page_is_reviewers_only_and_escapes(srv):
+    server, handler = srv
+    assert call(server, "GET", "/kri", USER)[0] == 403
+    rid = submit(server)
+    status, html, _ = call(server, "GET", "/kri", REVIEWER)
+    assert status == 200 and "Key risk indicators" in html
+    assert "Audit chain" in html and "intact" in html
+    assert 'href="/kri"' in call(server, "GET", "/", REVIEWER)[1]
+    assert 'href="/kri"' not in call(server, "GET", "/", USER)[1]
+    assert rid == 1

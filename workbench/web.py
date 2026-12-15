@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from . import risk
 from .gauth import GoogleKeys, TokenError, cognito_keys, verify_cognito_token, verify_id_token
-from .core import ANSWERS, PolicyError, Workbench
+from .core import ANSWERS, REVIEW_SOON_DAYS, STALE_OPEN_DAYS, PolicyError, Workbench
 
 MAX_BODY = 128 * 1024
 # Sign-in names look like name@domain, or live.com#name@domain for some guest accounts.
@@ -179,6 +179,7 @@ def csrf_token(cfg: Config, pid: str) -> str:
 def layout(title: str, body: str, user: str, reviewer: bool) -> str:
     links = ['<a href="/">Requests</a>', '<a href="/new">New request</a>', '<a href="/inventory">Inventory</a>']
     if reviewer:
+        links.append('<a href="/kri">Key risk indicators</a>')
         links.append('<a href="/audit">Audit log</a>')
     role = "reviewer" if reviewer else "requester"
     return (
@@ -343,6 +344,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.inventory(user)
             if path == "/audit":
                 return self.audit(user)
+            if path == "/kri":
+                return self.kri(user)
             if path == "/whoami":
                 return self.whoami(user)
             m = re.fullmatch(r"/requests/(\d{1,9})", path)
@@ -491,6 +494,42 @@ class Handler(BaseHTTPRequestHandler):
                        f'<td>{tier_badge(r["final_tier"])}</td><td>Approved{cond}</td><td>{due}</td></tr>')
         body = "<p>Approved AI tools and when each must be reviewed again.</p><table><tr><th>Tool</th><th>Tier</th><th>Status</th><th>Next review</th></tr>" + "".join(out) + "</table>"
         self.page(200, "Inventory", body, user)
+
+    def kri(self, user: str):
+        if not self.wb.is_reviewer(user):
+            raise PolicyError("Only reviewers can see the key risk indicators.", 403)
+        k = self.wb.kri()
+
+        def row(label: str, value, note: str, warn: bool = False) -> str:
+            cls = ' class="overdue"' if warn else ""
+            shown = "none" if value is None else esc(value)
+            return f"<tr><td>{esc(label)}</td><td{cls}>{shown}</td><td><small>{esc(note)}</small></td></tr>"
+
+        tiers = k["inventory_by_tier"]
+        states = k["by_state"]
+        rows = [
+            row("Requests, all time", k["total"], "Every request ever submitted."),
+            row("Open requests", k["open_count"], f"Submitted or assessed, no decision yet. "
+                f"Stale means older than {STALE_OPEN_DAYS} days."),
+            row("Stale open requests", k["open_stale"], "People are waiting on a reviewer.", k["open_stale"] > 0),
+            row("Oldest open request (days)", k["oldest_open_days"], "Age of the longest wait."),
+            row("Tools in the inventory", states["approved"] + states["conditional"],
+                f"Low {tiers['Low']}, Medium {tiers['Medium']}, High {tiers['High']}."),
+            row("Approved with conditions", states["conditional"], "Conditions are in each decision note."),
+            row("Reviews overdue", k["reviews_overdue"], "Review date has passed.", k["reviews_overdue"] > 0),
+            row(f"Reviews due in {REVIEW_SOON_DAYS} days", k["reviews_due_soon"], "Plan these now."),
+            row("Approved on a written risk acceptance", k["risk_accepted"], "A person accepted the risk."),
+            row("Approved with an unmet hard stop", k["with_hard_stops"], "Subset of the above, forced to High."),
+            row("Rejected", states["rejected"], "Requests turned down."),
+            row("Denied attempts in the audit log", k["denied_attempts"],
+                "Someone tried an action the rules forbid.", k["denied_attempts"] > 0),
+            row("Audit chain", "intact" if k["audit_chain_ok"] else "BROKEN",
+                "Each log entry still matches the one before it.", not k["audit_chain_ok"]),
+        ]
+        body = (f"<p>Counts from the requests and the audit log, as of now. Thresholds ({STALE_OPEN_DAYS} days, "
+                f"{REVIEW_SOON_DAYS} days) are judgment calls, not tested against real reviews.</p>"
+                "<table><tr><th>Indicator</th><th>Now</th><th>What it means</th></tr>" + "".join(rows) + "</table>")
+        self.page(200, "Key risk indicators", body, user)
 
     def whoami(self, user: str):
         role = "a reviewer" if self.wb.is_reviewer(user) else "not a reviewer"

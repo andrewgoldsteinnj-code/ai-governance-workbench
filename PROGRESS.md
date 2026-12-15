@@ -57,3 +57,6 @@
 
 ## 2026-12-07: AWS script run against the moto simulator
 - Ran `deploy/aws-lambda.sh` against a local moto server in a throwaway environment (moto is not a repo dependency). Fixed the app client step for AWS CLI v1, which downloads `https://` arguments; made the final check fail on any unexpected answer; accepted the exact string `"true"` for Cognito's `email_verified`. Added `tests/test_aws_moto.py`, skipped unless moto is installed. Details in docs/aws-setup.md.
+
+## 2026-12-15: key risk indicators page (portfolio-ideas #27, first piece)
+- Added `/kri` for reviewers, `Workbench.kri()` and `Store.count_audit()`, with tests in `tests/test_core.py` and `tests/test_web.py`. DECISIONS D13. Nothing deployed or merged.
