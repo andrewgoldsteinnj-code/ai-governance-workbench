@@ -63,3 +63,6 @@
 
 ## 2026-12-15: KRI statuses and CSV export
 - Added green, amber and red statuses and `/kri.csv` to the key risk indicators page. 169 tests. Nothing deployed or merged.
+
+## 2026-12-15: model cards, vendor records, more KRI rows
+- Added `model_cards` and `vendor_records` tables, the card form on the request page, the `/vendors` page, five new KRI rows, demo data and docs. DECISIONS D14. 191 tests. Nothing deployed or merged.

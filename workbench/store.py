@@ -44,6 +44,31 @@ CREATE TABLE IF NOT EXISTS requests (
   review_due TEXT,
   demo INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS model_cards (
+  request_id INTEGER PRIMARY KEY,
+  model_name TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  intended_use TEXT NOT NULL,
+  out_of_scope TEXT NOT NULL,
+  known_limits TEXT NOT NULL,
+  human_oversight TEXT NOT NULL,
+  monitoring TEXT NOT NULL,
+  expected_benefit TEXT NOT NULL,
+  annual_cost_usd INTEGER,
+  evaluated_on TEXT,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vendor_records (
+  vendor_key TEXT PRIMARY KEY,
+  vendor_name TEXT NOT NULL,
+  exit_plan TEXT NOT NULL,
+  fallback TEXT NOT NULL,
+  subprocessors TEXT NOT NULL,
+  contract_review TEXT,
+  updated_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts TEXT NOT NULL,
@@ -55,6 +80,9 @@ CREATE TABLE IF NOT EXISTS audit (
   hash TEXT NOT NULL
 );
 """
+
+CARD_FIELDS = ("model_name model_version intended_use out_of_scope known_limits human_oversight"
+               " monitoring expected_benefit annual_cost_usd evaluated_on").split()
 
 REQUEST_COLUMNS = (
     "created_at requester tool_name vendor use_case data_classes autonomy scope "
@@ -200,6 +228,43 @@ class Store:
         """Audit-only event, for example a denied attempt."""
         with self._tx() as c:
             self._audit(c, actor, action, request_id, detail)
+
+    # ---- model cards and vendor records ---------------------------------
+    def save_card(self, rid: int, user: str, card: dict) -> None:
+        cols = list(CARD_FIELDS)
+        with self._tx() as c:
+            c.execute(
+                f"INSERT OR REPLACE INTO model_cards (request_id, {', '.join(cols)}, updated_by, updated_at)"
+                f" VALUES (?, {', '.join('?' for _ in cols)}, ?, ?)",
+                (rid, *[card[k] for k in cols], user, self.now()),
+            )
+            self._audit(c, user, "card.saved", rid, {"annual_cost_usd": card["annual_cost_usd"],
+                                                     "evaluated_on": card["evaluated_on"]})
+
+    def get_card(self, rid: int) -> dict | None:
+        with self._read() as c:
+            row = c.execute("SELECT * FROM model_cards WHERE request_id = ?", (rid,)).fetchone()
+        return dict(row) if row else None
+
+    def cards_by_request(self) -> dict[int, dict]:
+        with self._read() as c:
+            rows = c.execute("SELECT * FROM model_cards").fetchall()
+        return {r["request_id"]: dict(r) for r in rows}
+
+    def save_vendor_record(self, key: str, name: str, user: str, rec: dict) -> None:
+        with self._tx() as c:
+            c.execute(
+                "INSERT OR REPLACE INTO vendor_records (vendor_key, vendor_name, exit_plan, fallback,"
+                " subprocessors, contract_review, updated_by, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+                (key, name, rec["exit_plan"], rec["fallback"], rec["subprocessors"],
+                 rec["contract_review"], user, self.now()),
+            )
+            self._audit(c, user, "vendor.saved", None, {"vendor": name, "contract_review": rec["contract_review"]})
+
+    def vendor_records(self) -> dict[str, dict]:
+        with self._read() as c:
+            rows = c.execute("SELECT * FROM vendor_records").fetchall()
+        return {r["vendor_key"]: dict(r) for r in rows}
 
     # ---- audit ----------------------------------------------------------
     def count_audit(self, action_prefix: str) -> int:

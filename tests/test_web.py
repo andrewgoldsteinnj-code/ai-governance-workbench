@@ -278,3 +278,65 @@ def test_kri_page_shows_status_words_and_csv_is_reviewers_only(srv):
     lines = text.splitlines()
     assert lines[0] == "as_of_utc,indicator,value,status"
     assert any(line.endswith("Audit chain,intact,green") for line in lines)
+
+
+CARD_FORM = {"model_name": "Notes model", "model_version": "2026-11", "intended_use": "Summaries of team meetings.",
+             "out_of_scope": "", "known_limits": "Misses action items sometimes.",
+             "human_oversight": "Owner reads every summary.", "monitoring": "Monthly sample of five summaries.",
+             "expected_benefit": "", "annual_cost_usd": "3600", "evaluated_on": ""}
+
+
+def approved(server, handler, **changes):
+    rid = submit(server, USER, **changes)
+    assert call(server, "POST", f"/requests/{rid}/assess", REVIEWER,
+                {**answers(handler), "csrf": token_for(server, REVIEWER)})[0] == 303
+    body = {"decision": "approve", "note": "All answers checked.", "csrf": token_for(server, REVIEWER)}
+    assert call(server, "POST", f"/requests/{rid}/decide", REVIEWER, body)[0] == 303
+    return rid
+
+
+def test_model_card_form_save_and_escape(srv):
+    server, handler = srv
+    rid = approved(server, handler)
+    _, page, _ = call(server, "GET", f"/requests/{rid}", REVIEWER2)
+    assert "No model card recorded yet" in page and 'action="/requests/%d/card"' % rid in page
+    _, owner_page, _ = call(server, "GET", f"/requests/{rid}", USER)
+    assert "No model card recorded yet" in owner_page and "/card" not in owner_page
+    body = {**CARD_FORM, "known_limits": "<script>alert(1)</script> and more text", "csrf": token_for(server, REVIEWER2)}
+    assert call(server, "POST", f"/requests/{rid}/card", REVIEWER2, body)[0] == 303
+    _, page, _ = call(server, "GET", f"/requests/{rid}", USER)
+    assert "&lt;script&gt;" in page and "<script>alert" not in page and "$3,600 a year" in page
+
+
+def test_model_card_needs_csrf_a_reviewer_and_an_approved_tool(srv):
+    server, handler = srv
+    rid = approved(server, handler)
+    assert call(server, "POST", f"/requests/{rid}/card", REVIEWER2, CARD_FORM)[0] == 403
+    body = {**CARD_FORM, "csrf": token_for(server, USER)}
+    assert call(server, "POST", f"/requests/{rid}/card", USER, body)[0] == 403
+    open_rid = submit(server, USER)
+    body = {**CARD_FORM, "csrf": token_for(server, REVIEWER2)}
+    assert call(server, "POST", f"/requests/{open_rid}/card", REVIEWER2, body)[0] == 400
+    assert handler.wb.store.get_card(rid) is None
+
+
+def test_vendor_page_is_reviewers_only_and_saves_a_record(srv):
+    server, handler = srv
+    approved(server, handler, vendor="Acme <b>Inc</b>")
+    assert call(server, "GET", "/vendors", USER)[0] == 403
+    status, page, _ = call(server, "GET", "/vendors", REVIEWER)
+    assert status == 200 and "Acme &lt;b&gt;Inc&lt;/b&gt;" in page and "<b>Inc" not in page
+    body = {"vendor": "Acme <b>Inc</b>", "exit_plan": "Export monthly, then use the manual template.",
+            "fallback": "", "subprocessors": "", "contract_review": "2026-06-30", "csrf": token_for(server, REVIEWER)}
+    assert call(server, "POST", "/vendors", REVIEWER, body)[0] == 303
+    _, page, _ = call(server, "GET", "/vendors", REVIEWER)
+    assert "Export monthly" in page and "2026-06-30" in page
+    denied = {**body, "csrf": token_for(server, USER)}
+    assert call(server, "POST", "/vendors", USER, denied)[0] == 403
+    assert call(server, "POST", "/vendors", REVIEWER, {**body, "vendor": "Nobody"})[0] in (400, 404)
+
+
+def test_nav_links_for_reviewers_only(srv):
+    server, _ = srv
+    assert 'href="/vendors"' in call(server, "GET", "/", REVIEWER)[1]
+    assert 'href="/vendors"' not in call(server, "GET", "/", USER)[1]

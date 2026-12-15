@@ -21,7 +21,10 @@
 - Email or Teams message to the requester when a decision is made.
 - Reminders when a review date is close.
 - KRI trends over time (needs stored daily snapshots), and an export of the KRI table.
-- Model card and AI use case records (the AI governance plan's intake fields).
+- Re-record the demo with the model card, vendor and KRI pages.
+- Track actual spend (a monthly cost entry per tool) and compare it with the recorded benefit.
+- Link vendors that share a model provider so shared dependence shows up as concentration.
+- Model card review dates: remind when a card is older than the tool's review interval.
 - Map each tier to the NIST AI RMF and ISO/IEC 42001 controls the program should apply.
 - Pull the questionnaire in from ai-vendor-risk with a script instead of copying by hand.
 - Demo: record a shorter 30 second cut for LinkedIn.

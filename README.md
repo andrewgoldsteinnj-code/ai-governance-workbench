@@ -13,7 +13,9 @@ Most companies can't say which AI tools their staff use, who approved them, or w
 3. **Decision.** Approve, approve with conditions, or reject, with a written reason. A High tier request, or one with an unmet hard stop, can only be approved with a written risk acceptance, and by a different reviewer than the one who assessed it.
 4. **Inventory.** Approved tools with the date each must be reviewed again (Low 24 months, Medium 12, High 6).
 5. **Key risk indicators.** A reviewer-only page (`/kri`) with counts worked out from the requests and the audit log: open and stale requests, tools in the inventory by tier, reviews overdue or due soon, approvals that rest on a written risk acceptance, denied attempts, and whether the audit chain is intact. Each row has a green, amber or red status, shown as a word as well as a colour, and the table downloads as CSV (`/kri.csv`).
-6. **Audit log.** Every step is recorded, including denied attempts. Each entry holds the hash of the one before it, so editing or removing an entry in the middle breaks the chain, and the log page says so.
+6. **Model cards and use case records.** For each approved tool, a reviewer (not the requester) records the model and version, intended and out of scope use, known limits, human oversight, how it is monitored, expected benefit, annual cost and the date it was last evaluated. Saved in the audit log. The cost feeds a total on the key risk indicators page.
+7. **Vendors (third party AI risk).** A reviewer-only page that groups requests by vendor and flags concentration (3 or more approved tools), a High tier tool with no written exit plan, and a contract review that is missing or over 12 months old. Reviewers record an exit plan, a fallback, the subprocessors and model providers behind the vendor, and the contract review date.
+8. **Audit log.** Every step is recorded, including denied attempts. Each entry holds the hash of the one before it, so editing or removing an entry in the middle breaks the chain, and the log page says so.
 
 ## Recorded demo
 A captioned video and a click-through replay of the whole flow, with fictional data, as plain static files. See [demo/README.md](demo/README.md). It is made for GitHub Pages.
@@ -65,7 +67,11 @@ Standard library only. No dependencies to install or update. (The demo's recordi
 `scripts/check.sh` runs the tests, a gitleaks scan of the git history, OSV-Scanner and Semgrep, and prints PASS or FAIL for each. It needs bash, git, curl, python3 and Docker (for Semgrep). `scripts/check.sh --install-hook` runs it before every push.
 
 ## Known limits
-- The key risk indicators are counts at this moment, not trends over time, and the 14 day and 30 day thresholds and the green, amber and red rules are judgment calls. There are no model cards or AI use case records yet.
+- The key risk indicators are counts at this moment, not trends over time, and the 14 day and 30 day thresholds and the green, amber and red rules are judgment calls. 
+- Model cards and vendor records hold what a reviewer typed from vendor documents. Nothing checks them against the vendor, and the cost is a number someone entered, not a bill. The KRI total is a floor when some tools have no cost.
+- Vendors are matched by name ignoring case and spacing, so "Acme" and "Acme Inc" are two vendors. Concentration counts approved tools per vendor, not shared subprocessors, so two vendors that rely on the same model provider are not flagged together.
+- There is no tracking of actual spend, usage, incidents or vendor outages, and no automatic review of a model card when the vendor changes the model.
+- The new thresholds (3 tools, 12 months) and the green, amber and red rules are judgment calls, not tested against real reviews. The demo video and replay page were recorded before these pages and don't show them.
 - Built for one small team. There is no email, no file upload, no comments and no role beyond requester and reviewer.
 - The audit chain shows edits and deletions in the middle of the log. It can't stop someone with write access to the database file from rewriting the whole chain or cutting off the newest entries. Copying the log somewhere separate would be the fix.
 - The risk rules, weights and review intervals are one practitioner's judgment and haven't been tested against real reviews.
