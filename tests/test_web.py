@@ -264,3 +264,17 @@ def test_kri_page_is_reviewers_only_and_escapes(srv):
     assert 'href="/kri"' in call(server, "GET", "/", REVIEWER)[1]
     assert 'href="/kri"' not in call(server, "GET", "/", USER)[1]
     assert rid == 1
+
+
+def test_kri_page_shows_status_words_and_csv_is_reviewers_only(srv):
+    server, _ = srv
+    submit(server)
+    status, html, _ = call(server, "GET", "/kri", REVIEWER)
+    assert "GREEN" in html and "green." in html and "/kri.csv" in html
+    assert call(server, "GET", "/kri.csv", USER)[0] == 403
+    status, text, headers = call(server, "GET", "/kri.csv", REVIEWER)
+    assert status == 200 and headers["Content-Type"].startswith("text/csv")
+    assert "attachment" in headers["Content-Disposition"]
+    lines = text.splitlines()
+    assert lines[0] == "as_of_utc,indicator,value,status"
+    assert any(line.endswith("Audit chain,intact,green") for line in lines)

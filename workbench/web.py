@@ -8,6 +8,8 @@ for AWS Lambda) or, for local use only, from an environment variable (dev mode).
 from __future__ import annotations
 
 import base64
+import csv
+import io
 import hashlib
 import hmac
 import json
@@ -346,6 +348,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.audit(user)
             if path == "/kri":
                 return self.kri(user)
+            if path == "/kri.csv":
+                return self.kri_csv(user)
             if path == "/whoami":
                 return self.whoami(user)
             m = re.fullmatch(r"/requests/(\d{1,9})", path)
@@ -498,38 +502,34 @@ class Handler(BaseHTTPRequestHandler):
     def kri(self, user: str):
         if not self.wb.is_reviewer(user):
             raise PolicyError("Only reviewers can see the key risk indicators.", 403)
-        k = self.wb.kri()
-
-        def row(label: str, value, note: str, warn: bool = False) -> str:
-            cls = ' class="overdue"' if warn else ""
-            shown = "none" if value is None else esc(value)
-            return f"<tr><td>{esc(label)}</td><td{cls}>{shown}</td><td><small>{esc(note)}</small></td></tr>"
-
-        tiers = k["inventory_by_tier"]
-        states = k["by_state"]
-        rows = [
-            row("Requests, all time", k["total"], "Every request ever submitted."),
-            row("Open requests", k["open_count"], f"Submitted or assessed, no decision yet. "
-                f"Stale means older than {STALE_OPEN_DAYS} days."),
-            row("Stale open requests", k["open_stale"], "People are waiting on a reviewer.", k["open_stale"] > 0),
-            row("Oldest open request (days)", k["oldest_open_days"], "Age of the longest wait."),
-            row("Tools in the inventory", states["approved"] + states["conditional"],
-                f"Low {tiers['Low']}, Medium {tiers['Medium']}, High {tiers['High']}."),
-            row("Approved with conditions", states["conditional"], "Conditions are in each decision note."),
-            row("Reviews overdue", k["reviews_overdue"], "Review date has passed.", k["reviews_overdue"] > 0),
-            row(f"Reviews due in {REVIEW_SOON_DAYS} days", k["reviews_due_soon"], "Plan these now."),
-            row("Approved on a written risk acceptance", k["risk_accepted"], "A person accepted the risk."),
-            row("Approved with an unmet hard stop", k["with_hard_stops"], "Subset of the above, forced to High."),
-            row("Rejected", states["rejected"], "Requests turned down."),
-            row("Denied attempts in the audit log", k["denied_attempts"],
-                "Someone tried an action the rules forbid.", k["denied_attempts"] > 0),
-            row("Audit chain", "intact" if k["audit_chain_ok"] else "BROKEN",
-                "Each log entry still matches the one before it.", not k["audit_chain_ok"]),
-        ]
-        body = (f"<p>Counts from the requests and the audit log, as of now. Thresholds ({STALE_OPEN_DAYS} days, "
-                f"{REVIEW_SOON_DAYS} days) are judgment calls, not tested against real reviews.</p>"
-                "<table><tr><th>Indicator</th><th>Now</th><th>What it means</th></tr>" + "".join(rows) + "</table>")
+        rows = self.wb.kri_rows()
+        counts = {s: sum(r["status"] == s for r in rows) for s in ("red", "amber", "green")}
+        out = []
+        for r in rows:
+            label = (r["status"] or "").upper() or "n/a"
+            cls = ' class="overdue"' if r["status"] == "red" else ""
+            shown = "none" if r["value"] is None else esc(r["value"])
+            out.append(f'<tr><td>{esc(r["label"])}</td><td>{shown}</td><td{cls}>{label}</td>'
+                       f'<td><small>{esc(r["note"])}</small></td></tr>')
+        body = (f"<p><strong>{counts['red']} red, {counts['amber']} amber, {counts['green']} green.</strong> "
+                f"Counts from the requests and the audit log, as of now. Statuses and the thresholds "
+                f"({STALE_OPEN_DAYS} days, {REVIEW_SOON_DAYS} days) are judgment calls, not tested against "
+                f"real reviews. <a href=\"/kri.csv\">Download as CSV</a>.</p>"
+                "<table><tr><th>Indicator</th><th>Now</th><th>Status</th><th>What it means</th></tr>"
+                + "".join(out) + "</table>")
         self.page(200, "Key risk indicators", body, user)
+
+    def kri_csv(self, user: str):
+        if not self.wb.is_reviewer(user):
+            raise PolicyError("Only reviewers can see the key risk indicators.", 403)
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["as_of_utc", "indicator", "value", "status"])
+        now = self.wb.store.now()
+        for r in self.wb.kri_rows():
+            writer.writerow([now, r["label"], r["value"], r["status"] or ""])
+        self.send(200, buf.getvalue(), "text/csv; charset=utf-8",
+                  {"Content-Disposition": 'attachment; filename="key-risk-indicators.csv"'})
 
     def whoami(self, user: str):
         role = "a reviewer" if self.wb.is_reviewer(user) else "not a reviewer"

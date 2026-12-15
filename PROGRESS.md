@@ -60,3 +60,6 @@
 
 ## 2026-12-15: key risk indicators page (portfolio-ideas #27, first piece)
 - Added `/kri` for reviewers, `Workbench.kri()` and `Store.count_audit()`, with tests in `tests/test_core.py` and `tests/test_web.py`. DECISIONS D13. Nothing deployed or merged.
+
+## 2026-12-15: KRI statuses and CSV export
+- Added green, amber and red statuses and `/kri.csv` to the key risk indicators page. 169 tests. Nothing deployed or merged.

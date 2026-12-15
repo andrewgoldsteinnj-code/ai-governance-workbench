@@ -18,6 +18,7 @@ ANSWERS = ("yes", "partial", "no", "unknown", "na")
 DECISIONS = {"approve": "approved", "conditional": "conditional", "reject": "rejected"}
 OPEN_STATES = ("submitted", "assessed")
 MAX_LEN = {"tool_name": 100, "vendor": 100, "use_case": 1000, "note": 1000, "answer_note": 300}
+STALE_RED_COUNT = 3    # this many stale open requests turns the indicator from amber to red
 STALE_OPEN_DAYS = 14   # an open request older than this counts as stale (judgment call, DECISIONS D13)
 REVIEW_SOON_DAYS = 30  # a review due within this many days counts as due soon
 DEMO_REQUESTER = "demo.requester@example.test"
@@ -81,6 +82,50 @@ class Workbench:
             "denied_attempts": self.store.count_audit("denied."),
             "audit_chain_ok": self.store.verify_audit()[0],
         }
+
+    def kri_rows(self) -> list[dict]:
+        """The KRI table: label, value, what it means, and a status of green, amber or red.
+
+        Statuses are a judgment (DECISIONS D13): any overdue review, broken audit chain or
+        STALE_RED_COUNT stale requests is red; stale requests, reviews due soon and denied attempts
+        are amber; everything else is green. Counts with no good or bad direction have status None.
+        """
+        k = self.kri()
+        st, tiers = k["by_state"], k["inventory_by_tier"]
+
+        def level(red: bool, amber: bool) -> str:
+            return "red" if red else "amber" if amber else "green"
+
+        return [
+            {"label": "Requests, all time", "value": k["total"], "status": None,
+             "note": "Every request ever submitted."},
+            {"label": "Open requests", "value": k["open_count"], "status": None,
+             "note": f"Submitted or assessed, no decision yet. Stale means older than {STALE_OPEN_DAYS} days."},
+            {"label": "Stale open requests", "value": k["open_stale"],
+             "status": level(k["open_stale"] >= STALE_RED_COUNT, k["open_stale"] > 0),
+             "note": "People are waiting on a reviewer."},
+            {"label": "Oldest open request (days)", "value": k["oldest_open_days"], "status": None,
+             "note": "Age of the longest wait."},
+            {"label": "Tools in the inventory", "value": st["approved"] + st["conditional"], "status": None,
+             "note": f"Low {tiers['Low']}, Medium {tiers['Medium']}, High {tiers['High']}."},
+            {"label": "Approved with conditions", "value": st["conditional"], "status": None,
+             "note": "Conditions are in each decision note."},
+            {"label": "Reviews overdue", "value": k["reviews_overdue"],
+             "status": level(k["reviews_overdue"] > 0, False), "note": "Review date has passed."},
+            {"label": f"Reviews due in {REVIEW_SOON_DAYS} days", "value": k["reviews_due_soon"],
+             "status": level(False, k["reviews_due_soon"] > 0), "note": "Plan these now."},
+            {"label": "Approved on a written risk acceptance", "value": k["risk_accepted"], "status": None,
+             "note": "A person accepted the risk."},
+            {"label": "Approved with an unmet hard stop", "value": k["with_hard_stops"], "status": None,
+             "note": "Subset of the above, forced to High."},
+            {"label": "Rejected", "value": st["rejected"], "status": None, "note": "Requests turned down."},
+            {"label": "Denied attempts in the audit log", "value": k["denied_attempts"],
+             "status": level(False, k["denied_attempts"] > 0),
+             "note": "Someone tried an action the rules forbid."},
+            {"label": "Audit chain", "value": "intact" if k["audit_chain_ok"] else "BROKEN",
+             "status": level(not k["audit_chain_ok"], False),
+             "note": "Each log entry still matches the one before it."},
+        ]
 
     # ---- intake ---------------------------------------------------------
     def clean_intake(self, form: dict) -> dict:

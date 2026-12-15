@@ -276,3 +276,36 @@ def test_kri_counts_denied_attempts_and_flags_a_broken_chain(wb):
     with sqlite3.connect(wb.store.path) as c:
         c.execute("UPDATE audit SET actor = 'someone.else' WHERE id = 1")
     assert wb.kri()["audit_chain_ok"] is False
+
+
+def kri_status(wb, label):
+    return next(r["status"] for r in wb.kri_rows() if r["label"] == label)
+
+
+def test_kri_statuses_start_green_and_go_amber_then_red(tmp_path):
+    def on_day(day):
+        clock = lambda: datetime(2026, 12, day, 12, 0, tzinfo=timezone.utc)  # noqa: E731
+        return Workbench(Store(str(tmp_path / "s.db"), clock=clock), {REVIEWER})
+
+    assert on_day(1).kri_rows()  # empty store works
+    assert kri_status(on_day(1), "Stale open requests") == "green"
+    for i in range(3):
+        on_day(1).submit(REQUESTER, {**FORM, "tool_name": f"Tool {i}"})
+    assert kri_status(on_day(10), "Stale open requests") == "green"
+    assert kri_status(on_day(20), "Stale open requests") == "red"
+    wb = on_day(20)
+    with sqlite3.connect(wb.store.path) as c:
+        c.execute("DELETE FROM requests WHERE id > 1")
+    assert kri_status(wb, "Stale open requests") == "amber"
+
+
+def test_kri_overdue_review_and_broken_chain_are_red(wb):
+    rid = submitted(wb)
+    wb.assess(REVIEWER, rid, answers(wb))
+    wb.decide(REVIEWER, rid, "approve", "All answers checked.")
+    assert kri_status(wb, "Reviews overdue") == "green"
+    with sqlite3.connect(wb.store.path) as c:
+        c.execute("UPDATE requests SET review_due = '2026-01-01' WHERE id = ?", (rid,))
+        c.execute("UPDATE audit SET actor = 'x' WHERE id = 1")
+    assert kri_status(wb, "Reviews overdue") == "red"
+    assert kri_status(wb, "Audit chain") == "red"
