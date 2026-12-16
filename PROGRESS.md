@@ -91,3 +91,6 @@
 - Looked up prices (AWS Price List API), added `models-live.json` and a labelled no-Guardrail test mode. The first live Converse calls were refused because the AWS account is still being verified; the batch stopped after three failures. Spend $0. Fixed an email masking bug found while preparing the run (a known name inside an address cut the address apart).
 
 - 2026-12-16: Removed 67 stray .whl files from the repo root (added by d421a7c, a pip download left behind) and ignored *.whl. History not rewritten; the files stay in old commits.
+
+## 2026-12-16: in-browser lab
+- Added `web/` (page, JS copy of the core rules, generated data), `scripts/make_web_data.py` and `tests/test_web_parity.py`. Parity holds on about 4,700 checks across about 255 sessions. Nothing in `workbench/` changed. See D18.
