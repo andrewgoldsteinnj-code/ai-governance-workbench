@@ -39,3 +39,10 @@
 - Cost and routing: wire the report into the web app as a reviewers-only page, after the KRI page pull request settles.
 - Cost and routing: reconcile the router's estimated cost with the real bill, and save the decision log outside the process.
 - Cost and routing: a month over month trend for the KRIs once there are two months of data.
+- Bedrock: after Andrew approves a spend cap, run `scripts/bedrock_smoke.py` for real, check every "to verify" item in `docs/bedrock-gateway.md` and `deploy/bedrock-governance.yaml`, and fill in real prices with the date.
+- Bedrock: score the hardship suite (ai-eval-harness) against the live model with Guardrails on and off, and feed the scores into the router catalog.
+- Bedrock: servicing guide Q&A with a knowledge base and citations as a second use case.
+- Bedrock: demo video and github.io entry in the style of the other demo folders (poster, shots, steps, narration, captions).
+- Bedrock: if Andrew's student LocalStack plan includes Bedrock, run `scripts/bedrock_smoke.py` against it on his machine as a free dry run of the real client code. It will not test Guardrails.
+- Bedrock: replace the cue-based name masking with a trained PII detector, and measure miss rates on a labelled set of made-up borrower messages.
+

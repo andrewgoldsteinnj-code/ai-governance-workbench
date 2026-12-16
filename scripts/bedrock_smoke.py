@@ -14,6 +14,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -42,12 +43,16 @@ def main(argv=None) -> int:
     ap.add_argument("--small-model-id", required=True)
     ap.add_argument("--large-model-id", required=True)
     ap.add_argument("--calls", type=int, default=20)
+    ap.add_argument("--timeout-s", type=float, default=180.0)
     a = ap.parse_args(argv)
     if os.environ.get("BEDROCK_LIVE_OK") != "yes":
         print("Refusing: set BEDROCK_LIVE_OK=yes to confirm you mean to spend money.")
         return 2
     if not 0 < a.cap_usd <= 5:
         print("Refusing: the cap must be above 0 and at most 5 dollars.")
+        return 2
+    if not 1 <= a.calls <= 50 or not 1 <= a.timeout_s <= 600:
+        print("Refusing: calls must be 1 to 50 and the timeout 1 to 600 seconds. This is a finite batch, not a service.")
         return 2
     models, _ = load_catalog()
     raw = json.loads((Path(__file__).resolve().parent.parent / "workbench/data/bedrock/models.json").read_text())
@@ -57,12 +62,16 @@ def main(argv=None) -> int:
     ids = {"bedrock-small": a.small_model_id, "bedrock-large": a.large_model_id}
     cfg = GatewayConfig(a.region, a.guardrail_id, a.guardrail_version, 400, ids)
     gw = Gateway(Router(INVENTORY, models, date.today(), a.cap_usd), cfg, LiveClient(a.region))
+    start = time.monotonic()
     for i in range(a.calls):
+        if time.monotonic() - start > a.timeout_s:
+            print(f"Stopped: timeout of {a.timeout_s:g} seconds reached after {i} calls.")
+            break
         d = gw.draft(1, "agent.one@example.test", CASE, known_names=["Dana Whitfield"])
         print(i + 1, d.outcome, d.model, f"${d.cost_usd:.6f}", d.reason)
         if d.outcome == "refuse" and "cap" in d.reason:
             break
-    print(f"Spent about ${gw.router.spent_total:.4f} of ${a.cap_usd:.2f}.")
+    print(f"Finished in {time.monotonic() - start:.1f} seconds. Spent about ${gw.router.spent_total:.4f} of ${a.cap_usd:.2f}.")
     return 0
 
 

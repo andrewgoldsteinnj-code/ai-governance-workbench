@@ -20,6 +20,9 @@ Most companies can't say which AI tools their staff use, who approved them, or w
 ## AI cost and return, and a router
 Spend joined to the inventory (owner, tier, review date), shadow AI found by spend with no owner, key risk indicators, a one page executive report, and a small router that keeps each risk tier inside approved models and a quality bar. Synthetic data. Reviewers can see it at `/cost` and `/router`, read only, on the built-in sample and never on the live inventory. See [docs/ai-cost-and-routing.md](docs/ai-cost-and-routing.md).
 
+## Bedrock gateway (prototype, mock only)
+A governed gateway for drafting mortgage hardship letters with an Amazon Bedrock model: personal data masked before the model, a Guardrail and token cap on every call, a dollar cap, draft-only output that a second person approves, and Bedrock invocation logs joined to the cost tracker. Run only against a scripted mock; nothing was sent to AWS. See [docs/bedrock-gateway.md](docs/bedrock-gateway.md).
+
 ## Recorded demo
 A captioned video and a click-through replay of the whole flow, with fictional data, as plain static files. See [demo/README.md](demo/README.md). It is made for GitHub Pages.
 

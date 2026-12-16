@@ -29,15 +29,33 @@ BEDROCK_DATA = Path(__file__).resolve().parent / "data" / "bedrock"
 PLACEHOLDER = "FILL-IN"
 
 # ---- 2. masking -------------------------------------------------------------------
-# Patterns find structured values. Names and free-form facts cannot be found by a pattern, so the
-# caller passes the names it knows (the borrower on the case) and the limit is stated in the README.
+# Patterns find structured values. Names are harder. Three layers, none perfect:
+#   1. names the caller knows (the borrower and co-borrower on the case record)
+#   2. names that follow a cue ("my name is", "Dear", "my husband", "Mrs.", a sign-off)
+#   3. a residual scan that flags capitalized words still left in the text. In strict mode the
+#      gateway sends nothing to the model when it flags something, and a person reads the case.
 _PATTERNS = [
+    ("DOB", re.compile(r"(?i)\b(?:dob|date of birth|born(?: on)?)\s*:?\s*\d{1,2}[/-]\d{1,2}[/-]\d{2,4}")),
     ("SSN", re.compile(r"\b\d{3}-\d{2}-\d{4}\b")),
+    ("SSN", re.compile(r"(?i)\b(?:ssn|social(?: security)?(?: number)?)\s*:?\s*\d{9}\b")),
     ("EMAIL", re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")),
     ("PHONE", re.compile(r"(?<!\d)(?:\(\d{3}\)\s?|\d{3}[-. ])\d{3}[-. ]\d{4}(?!\d)")),
     ("LOAN", re.compile(r"(?i)\b(?:loan|account|acct)\s*(?:number|no\.?|#)?\s*:?\s*\d{6,}\b")),
-    ("ADDRESS", re.compile(r"\b\d{1,5}\s+(?:[A-Z][a-z]+\s)+(?:St|Street|Ave|Avenue|Rd|Road|Ln|Lane|Dr|Drive|Ct|Court)\b\.?")),
+    ("NUMBER", re.compile(r"\b\d{8,}\b")),  # any other long digit run: account, routing, card
+    ("ADDRESS", re.compile(r"(?i)\b\d{1,5}\s+(?:[a-z]+\s){1,3}(?:st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|blvd|way)\b\.?"
+                           r"(?:,?\s*(?:apt|unit|suite|ste|#)\s*\w+)?")),
+    ("ADDRESS", re.compile(r"(?i)\bp\.?\s?o\.?\s*box\s+\d+")),
 ]
+_NAME = r"[A-Z][A-Za-z'\u2019-]+(?:\s[A-Z][A-Za-z'\u2019-]+){0,2}"
+_CUE_NAME = re.compile(
+    r"(?i:\bmy name is|\bi am|\bi'm|\bthis is|\bmy (?:husband|wife|spouse|partner|son|daughter|mother|father|brother|sister|"
+    r"co-?borrower|landlord|employer)(?: is|,)?|\bco-?borrower|\bdear|\bsincerely,?|\bregards,?|\bthanks,?|\bmr\.?|\bmrs\.?|\bms\.?|\bmiss|\bdr\.?)"
+    r"\s+(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?\s+)?(" + _NAME + r")")
+_COMMON = {"I", "Please", "Thank", "Thanks", "Hi", "Hello", "Dear", "Sincerely", "Regards", "Monday", "Tuesday", "Wednesday",
+           "Thursday", "Friday", "Saturday", "Sunday", "January", "February", "March", "April", "May", "June", "July", "August",
+           "September", "October", "November", "December", "The", "My", "We", "You", "Our", "Your", "Loan", "Mortgage", "Bank",
+           "Social", "Security", "Number", "Date", "Birth", "COVID"}
+_WORD = re.compile(r"(?<![\w\[])[A-Z][a-z]{2,}\b(?!\w*\])")
 
 
 def mask_pii(text: str, known_names=()) -> tuple[str, dict]:
@@ -56,11 +74,29 @@ def mask_pii(text: str, known_names=()) -> tuple[str, dict]:
         mapping[tok] = value
         return tok
 
-    for name in sorted({n for n in known_names if n.strip()}, key=len, reverse=True):
-        text = re.sub(re.escape(name), lambda m: token_for("NAME", m.group(0)), text, flags=re.I)
+    names = {n.strip() for n in known_names if n.strip()}
+    for m in _CUE_NAME.finditer(text):
+        names.add(m.group(1).strip())
+    for full in list(names):  # a name given in full is also masked when only a part appears
+        names.update(w for w in re.split(r"\s+", full) if len(w) >= 3 and w not in _COMMON)
+    for name in sorted(names, key=len, reverse=True):
+        text = re.sub(r"(?<![\w\[])" + re.escape(name) + r"(?!\w)", lambda m: token_for("NAME", m.group(0)), text, flags=re.I)
     for kind, pat in _PATTERNS:
         text = pat.sub(lambda m, k=kind: token_for(k, m.group(0)), text)
     return text, mapping
+
+
+def residual_flags(masked: str) -> list[str]:
+    """Capitalized words left in masked text that are not at a sentence start and not on a short
+    common-word list. Each may be a name or a place the masking missed. Over-flags on purpose."""
+    out = []
+    for m in _WORD.finditer(masked):
+        w = m.group(0)
+        before = masked[:m.start()].rstrip()
+        if w in _COMMON or not before or before[-1] in ".!?:\n\"'" or masked[max(0, m.start() - 1)] == "\n":
+            continue
+        out.append(w)
+    return sorted(set(out))
 
 
 def unmask(text: str, mapping: dict) -> str:
@@ -77,6 +113,8 @@ class GatewayConfig:
     guardrail_version: str
     max_output_tokens: int = 600
     model_ids: dict = field(default_factory=dict)  # catalog name -> Bedrock model id
+    max_input_chars: int = 8000
+    strict_residual: bool = True  # flagged text goes to a person, not to the model
 
     def problems(self) -> list[str]:
         out = []
@@ -86,6 +124,8 @@ class GatewayConfig:
             out.append("max_output_tokens must be 1 to 4000")
         if not self.region:
             out.append("no region")
+        if not 1 <= self.max_input_chars <= 100_000:
+            out.append("max_input_chars must be 1 to 100000")
         return out
 
 
@@ -113,7 +153,42 @@ def estimate_tokens(text: str) -> int:
     return max(1, len(text) // 4)  # rough: four characters a token. Reconciled from real usage after the call.
 
 
-# ---- 6. drafts and approval ---------------------------------------------------------
+# ---- 6. drafts, edits and approval ----------------------------------------------------
+import difflib
+import hashlib
+
+_PROMISE = re.compile(r"(?i)\b(?:we|you)\s+(?:will|have been|are)\s+(?:be\s+)?(?:approved|granted|eligible|qualif\w+)|\bguarantee\w*\b|"
+                      r"\byour (?:loan )?modification (?:is|has been) approved")
+
+
+def _h(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+class ReviewLog:
+    """Hash-chained record of what people did to drafts. It holds hashes and counts, never letter text.
+    Tamper-evident, not tamper-proof (same limit as the router's log). Kept in memory in this prototype."""
+
+    def __init__(self):
+        self.entries: list[dict] = []
+
+    def add(self, at: str, draft_id: str, event: str, actor: str, **detail) -> dict:
+        prev = self.entries[-1]["hash"] if self.entries else "0" * 64
+        body = {"seq": len(self.entries) + 1, "at": at, "draft": draft_id, "event": event, "actor": actor, "detail": detail, "prev": prev}
+        body["hash"] = hashlib.sha256((prev + json.dumps(body, sort_keys=True, separators=(",", ":"))).encode()).hexdigest()
+        self.entries.append(body)
+        return body
+
+    def verify(self) -> bool:
+        prev = "0" * 64
+        for e in self.entries:
+            core = {k: v for k, v in e.items() if k != "hash"}
+            if e["prev"] != prev or e["hash"] != hashlib.sha256((prev + json.dumps(core, sort_keys=True, separators=(",", ":"))).encode()).hexdigest():
+                return False
+            prev = e["hash"]
+        return True
+
+
 @dataclass
 class Draft:
     outcome: str  # draft, blocked, human or refuse
@@ -122,39 +197,93 @@ class Draft:
     drafted_by: str
     model: str | None = None
     text: str = ""
-    status: str = "none"  # none, awaiting_approval, approved
+    status: str = "none"  # none, awaiting_approval, approved, rejected
     approved_by: str | None = None
     cost_usd: float = 0.0
+    id: str = ""
+    flags: list = field(default_factory=list)  # things a reviewer must look at
+    editors: set = field(default_factory=set)
+    log: ReviewLog | None = field(default=None, repr=False)
+    at: str = ""
+    acknowledged: bool = False
 
-    def approve(self, reviewer: str) -> None:
-        if self.outcome != "draft":
-            raise PermissionError("There is no draft to approve.")
-        if reviewer.strip().lower() == self.drafted_by.strip().lower():
-            raise PermissionError("The person who requested the draft cannot approve it.")
-        self.status, self.approved_by = "approved", reviewer
+    def _rec(self, event: str, actor: str, **detail):
+        if self.log is not None:
+            self.log.add(self.at, self.id, event, actor, **detail)
+
+    def edit(self, by: str, new_text: str, reason: str = "") -> None:
+        """A person changes the draft. The log gets counts and hashes, not text. Any approval is cleared."""
+        if self.outcome != "draft" or self.status == "rejected":
+            raise PermissionError("There is no open draft to edit.")
+        sm = difflib.SequenceMatcher(None, self.text, new_text, autojunk=False)
+        added = sum(j2 - j1 for op, i1, i2, j1, j2 in sm.get_opcodes() if op in ("replace", "insert"))
+        removed = sum(i2 - i1 for op, i1, i2, j1, j2 in sm.get_opcodes() if op in ("replace", "delete"))
+        before, self.text = self.text, new_text
+        self.editors.add(by)
+        self._rec("edited", by, chars_added=added, chars_removed=removed, before=_h(before), after=_h(new_text), reason=reason)
+        if self.status == "approved":
+            self._rec("approval_cleared", by, approver=self.approved_by)
+            self.status, self.approved_by, self.acknowledged = "awaiting_approval", None, False
+
+    def approve(self, reviewer: str, acknowledge_flags: bool = False) -> None:
+        if self.outcome != "draft" or self.status == "rejected":
+            raise PermissionError("There is no open draft to approve.")
+        who = reviewer.strip().lower()
+        if who == self.drafted_by.strip().lower() or who in {e.strip().lower() for e in self.editors}:
+            raise PermissionError("The person who requested or edited the draft cannot approve it.")
+        if self.flags and not acknowledge_flags:
+            raise PermissionError("This draft has flags (" + "; ".join(self.flags) + "). Approve again with acknowledge_flags=True after reading them.")
+        self.status, self.approved_by, self.acknowledged = "approved", reviewer, bool(self.flags)
+        self._rec("approved", reviewer, text=_h(self.text), flags_acknowledged=bool(self.flags))
+
+    def reject(self, reviewer: str, reason: str) -> None:
+        if self.outcome != "draft" or self.status == "rejected":
+            raise PermissionError("There is no open draft to reject.")
+        self.status, self.approved_by = "rejected", None
+        self._rec("rejected", reviewer, reason=reason)
 
 
 # ---- the gateway --------------------------------------------------------------------
 class Gateway:
-    def __init__(self, router: Router, cfg: GatewayConfig, client):
+    def __init__(self, router: Router, cfg: GatewayConfig, client, review_log: ReviewLog | None = None):
         self.router, self.cfg, self.client = router, cfg, client
+        self.review_log = review_log if review_log is not None else ReviewLog()
+        self._n = 0
+
+    def _new(self, outcome, reason, uc, staff, *a, **kw) -> Draft:
+        self._n += 1
+        d = Draft(outcome, reason, uc, staff, *a, id=f"D-{self._n:04d}", log=self.review_log, at=self.router.as_of.isoformat(), **kw)
+        return d
 
     def draft(self, use_case_id: int, staff: str, borrower_text: str, known_names=()) -> Draft:
         bad = self.cfg.problems()
         if bad:  # fail closed: no Guardrail means no call
-            return Draft("refuse", "Gateway not safe to call: " + "; ".join(bad) + ".", use_case_id, staff)
+            return self._new("refuse", "Gateway not safe to call: " + "; ".join(bad) + ".", use_case_id, staff)
+        if len(borrower_text) > self.cfg.max_input_chars:
+            return self._new("refuse", f"Message is longer than {self.cfg.max_input_chars} characters.", use_case_id, staff)
         masked, mapping = mask_pii(borrower_text, known_names)
+        if self.cfg.strict_residual:
+            left = residual_flags(masked)
+            if left:
+                return self._new("human", "Words that may be a name or place were left after masking (" + ", ".join(left[:5]) +
+                                 "). A person should read this case. Nothing was sent to the model.", use_case_id, staff)
         est_in = estimate_tokens(SYSTEM_PROMPT + masked)
 
         def call(model_name: str):
             tier = self.router.inventory[use_case_id].tier
             req = build_converse_request(self.cfg, model_name, masked, use_case_id, tier)
-            return model_name, self.client.converse(**req)
+            try:
+                return model_name, self.client.converse(**req), None
+            except Exception as exc:  # fail closed. Keep only the type: the message could hold prompt text.
+                return model_name, None, type(exc).__name__
 
         decision, result = self.router.handle(Request(use_case_id, est_in, self.cfg.max_output_tokens), call=call)
         if decision.outcome != "route":
-            return Draft(decision.outcome, decision.reason, use_case_id, staff)
-        model, response = result
+            return self._new(decision.outcome, decision.reason, use_case_id, staff)
+        model, response, err = result
+        if err:  # the reserved estimate stays counted, because a failed call can still be billed
+            return self._new("refuse", f"The model call failed ({err}). Nothing was drafted. The estimate stays counted against the cap.",
+                             use_case_id, staff, model)
         usage = response.get("usage", {})
         actual = next(m for m in self.router.models if m.name == model).cost(
             usage.get("inputTokens", 0), usage.get("outputTokens", 0))
@@ -162,10 +291,19 @@ class Gateway:
         self.router.spent_total += actual - decision.est_cost
         self.router.spent_by_use_case[use_case_id] += actual - decision.est_cost
         if response.get("stopReason") == "guardrail_intervened":
-            return Draft("blocked", "The Guardrail stopped this call. Nothing was drafted. A person should read the case.",
-                         use_case_id, staff, model, cost_usd=actual)
-        text = unmask(response["output"]["message"]["content"][0]["text"], mapping)
-        return Draft("draft", decision.reason, use_case_id, staff, model, text, "awaiting_approval", cost_usd=actual)
+            return self._new("blocked", "The Guardrail stopped this call. Nothing was drafted. A person should read the case.",
+                             use_case_id, staff, model, cost_usd=actual)
+        raw = response["output"]["message"]["content"][0]["text"]
+        flags = []
+        stray = sorted(set(re.findall(r"\[[A-Z]+_\d+\]", raw)) - set(mapping))
+        if stray:
+            flags.append("placeholders the gateway did not make: " + ", ".join(stray))
+        if _PROMISE.search(raw):
+            flags.append("the draft may promise an outcome")
+        d = self._new("draft", decision.reason, use_case_id, staff, model, unmask(raw, mapping), "awaiting_approval", cost_usd=actual)
+        d.flags = flags
+        d._rec("created", staff, model=model, text=_h(d.text), flags=flags, cost_usd=round(actual, 6), use_case_id=use_case_id)
+        return d
 
 
 # ---- a scripted stand-in for Bedrock -----------------------------------------------

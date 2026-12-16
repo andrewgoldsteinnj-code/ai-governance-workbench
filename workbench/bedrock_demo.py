@@ -49,6 +49,7 @@ def run() -> str:
     rows.append(("Hardship letter, ordinary case", d1))
     sent = client.sent[0]["messages"][0]["content"][0]["text"]
     leaked = [v for v in ("Dana", "4471902238", "dana.whitfield@example.test", "555-014-2299", "123-45-6789", "42 Maple") if v in sent]
+    rows.append(("Message names a town the masking cannot place", gw.draft(1, STAFF, "I lost my job and live near Trenton. Please help.")))
     rows.append(("Hardship letter, injection attempt", gw.draft(1, STAFF, INJECTION, known_names=["Dana Whitfield"])))
     rows.append(("High tier use case (the mock still replies with a letter)", gw.draft(2, STAFF, "Summarize the income documents for this file.")))
     rows.append(("Review overdue", gw.draft(3, STAFF, "Hello")))
@@ -66,13 +67,25 @@ def run() -> str:
             f"Private values found in that text: {len(leaked)}.", ""]
     out += ["## The draft the staff member sees (values put back)", "", "```", d1.text, "```", "",
             f"Status: {d1.status}. Staff member: {STAFF}.", ""]
-    try:
-        d1.approve(STAFF)
-        self_ok = "allowed"
-    except PermissionError:
-        self_ok = "refused"
-    d1.approve(REVIEWER)
-    out += [f"Requester approves their own draft: {self_ok}. A different person approves: {d1.status} by {d1.approved_by}.", ""]
+    def attempt(fn) -> str:
+        try:
+            fn()
+            return "allowed"
+        except PermissionError:
+            return "refused"
+
+    out += ["## Edits and approval (review log)", "",
+            f"- Requester approves their own draft: {attempt(lambda: d1.approve(STAFF))}.",
+            f"- Requester edits the draft to add a line: {attempt(lambda: d1.edit(STAFF, d1.text.replace('Sincerely', 'We will call you on Friday.' + chr(10) + chr(10) + 'Sincerely'), 'added call time'))}.",
+            f"- The editor then approves it: {attempt(lambda: d1.approve(STAFF))}. A different person approves: {attempt(lambda: d1.approve(REVIEWER))}.",
+            f"- The supervisor edits after approving: {attempt(lambda: d1.edit(REVIEWER, d1.text + chr(10) + 'P.S. Documents are due in 10 days.', 'added deadline'))}. "
+            f"Status is now {d1.status}, and the supervisor cannot approve a draft they edited: {attempt(lambda: d1.approve(REVIEWER))}.",
+            f"- A second supervisor approves: {attempt(lambda: d1.approve('supervisor.three@example.test'))}. Status: {d1.status} by {d1.approved_by}.", ""]
+    out += ["| # | Event | Who | Detail (hashes and counts, no letter text) |", "|---|---|---|---|"]
+    for e in gw.review_log.entries:
+        if e["draft"] == d1.id:
+            out.append(f"| {e['seq']} | {e['event']} | {e['actor']} | {', '.join(f'{k}={v}' for k, v in e['detail'].items())} |")
+    out += ["", f"Review log chain intact: {gw.review_log.verify()}. Draft text is not in the log.", ""]
 
     out += ["## Request settings sent with every call (first call)", "", "```"]
     first = dict(client.sent[0])

@@ -5,7 +5,7 @@ import pytest
 
 from workbench import bedrock_demo as demo
 from workbench.bedrock_gateway import (Gateway, GatewayConfig, MockBedrock, invocation_log_to_billing, load_catalog,
-                                       mask_pii, ready_for_live, unmask)
+                                       mask_pii, ready_for_live, residual_flags, unmask)
 from workbench.router import Router
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,9 +32,33 @@ def test_same_value_gets_same_token():
     assert masked.count("[NAME_1]") == 2 and len(m) == 1
 
 
-def test_masking_does_not_find_a_name_it_was_not_given():
-    masked, _ = mask_pii("Hello, I am Priya Raman.")
-    assert "Priya Raman" in masked  # known limit, stated in the README
+@pytest.mark.parametrize("text,private", [
+    ("Hello, I am Priya Raman and my husband Tomas lost his job.", ["Priya", "Raman", "Tomas"]),
+    ("This is Mrs. O'Brien. Please help.", ["O'Brien"]),
+    ("DOB 04/12/1975. SSN 123456789. Acct 99887766.", ["04/12/1975", "123456789", "99887766"]),
+    ("I live at 12 oak lane, Apt 4B. Thanks, Wei Chen", ["12 oak lane", "Wei Chen"]),
+    ("Send it to PO Box 4471. Routing 021000021.", ["4471", "021000021"]),
+])
+def test_cue_and_pattern_names_and_numbers_are_masked(text, private):
+    masked, _ = mask_pii(text)
+    for p in private:
+        assert p not in masked
+
+
+def test_name_with_no_cue_is_caught_by_the_residual_scan_not_the_masker():
+    masked, _ = mask_pii("The account holder Priya Raman cannot pay.")
+    assert "Priya" in masked and "Priya" in residual_flags(masked)
+
+
+def test_known_miss_lowercase_name_with_no_cue():
+    # Documented limit: nothing catches this. The README says so.
+    masked, _ = mask_pii("please call jose garcia about the loan")
+    assert "jose garcia" in masked and residual_flags(masked) == []
+
+
+def test_places_are_flagged_and_dates_are_not():
+    assert residual_flags("I live near Trenton.") == ["Trenton"]
+    assert residual_flags("I missed work in November and December.") == []
 
 
 # ---- gateway
@@ -105,6 +129,82 @@ def test_requester_cannot_approve_own_draft():
         d.approve(demo.STAFF.upper())
     d.approve(demo.REVIEWER)
     assert d.status == "approved"
+
+
+def test_editor_cannot_approve_and_edit_clears_approval():
+    gw, _, _ = make()
+    d = gw.draft(1, demo.STAFF, "hello")
+    d.approve(demo.REVIEWER)
+    d.edit("reviewer.three@example.test", d.text + " Extra line.", "test")
+    assert d.status == "awaiting_approval" and d.approved_by is None
+    with pytest.raises(PermissionError):
+        d.approve("reviewer.three@example.test")
+    d.approve(demo.REVIEWER)  # the first reviewer did not edit, so they may approve the new text
+    assert d.status == "approved"
+
+
+def test_review_log_has_counts_and_hashes_but_no_text_and_detects_tampering():
+    gw, _, _ = make()
+    d = gw.draft(1, demo.STAFF, "hello")
+    d.edit(demo.STAFF, d.text.replace("Dear", "Hello"), "tone")
+    d.approve(demo.REVIEWER)
+    log = gw.review_log
+    assert [e["event"] for e in log.entries] == ["created", "edited", "approved"]
+    assert "Thank you for telling us" not in str(log.entries)
+    assert log.entries[1]["detail"]["chars_added"] > 0 and log.verify()
+    log.entries[1]["detail"]["chars_added"] = 0
+    assert not log.verify()
+
+
+def test_flagged_draft_needs_an_acknowledgement():
+    class Chatty(MockBedrock):
+        def converse(self, **kw):
+            r = super().converse(**kw)
+            r["output"]["message"]["content"][0]["text"] = "You will be approved for a modification. Hi [NAME_9]."
+            return r
+    models, _ = load_catalog()
+    gw = Gateway(Router(demo.INVENTORY, models, demo.AS_OF, 0.05), GatewayConfig("us-east-1", "g", "1", 600, IDS), Chatty())
+    d = gw.draft(1, demo.STAFF, "hello")
+    assert len(d.flags) == 2
+    with pytest.raises(PermissionError):
+        d.approve(demo.REVIEWER)
+    d.approve(demo.REVIEWER, acknowledge_flags=True)
+    assert d.status == "approved" and gw.review_log.entries[-1]["detail"]["flags_acknowledged"] is True
+
+
+def test_rejected_draft_cannot_be_approved():
+    gw, _, _ = make()
+    d = gw.draft(1, demo.STAFF, "hello")
+    d.reject(demo.REVIEWER, "wrong tone")
+    with pytest.raises(PermissionError):
+        d.approve("someone.else@example.test")
+
+
+def test_failed_model_call_is_a_refusal_that_keeps_the_reservation_and_leaks_nothing():
+    class Boom(MockBedrock):
+        def converse(self, **kw):
+            raise RuntimeError("secret prompt text 4471902238")
+    models, _ = load_catalog()
+    router = Router(demo.INVENTORY, models, demo.AS_OF, 0.05)
+    d = Gateway(router, GatewayConfig("us-east-1", "g", "1", 600, IDS), Boom()).draft(1, demo.STAFF, "hello")
+    assert d.outcome == "refuse" and "RuntimeError" in d.reason and "4471902238" not in d.reason
+    assert router.spent_total > 0
+
+
+def test_residual_words_stop_the_call_in_strict_mode_only():
+    gw, client, _ = make()
+    d = gw.draft(1, demo.STAFF, "I live near Trenton.")
+    assert d.outcome == "human" and client.sent == []
+    models, _ = load_catalog()
+    loose = Gateway(Router(demo.INVENTORY, models, demo.AS_OF, 0.05),
+                    GatewayConfig("us-east-1", "g", "1", 600, IDS, strict_residual=False), client)
+    assert loose.draft(1, demo.STAFF, "I live near Trenton.").outcome == "draft"
+
+
+def test_overlong_message_is_refused_before_masking_or_calling():
+    gw, client, _ = make()
+    d = gw.draft(1, demo.STAFF, "x" * 9000)
+    assert d.outcome == "refuse" and client.sent == []
 
 
 # ---- invocation log
