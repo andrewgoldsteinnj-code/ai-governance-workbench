@@ -9,7 +9,7 @@ You can do these steps yourself. On 2026-12-07 Claude ran them for you in your o
 - Data is kept in a SQLite file on the container's own disk, which is **wiped when the service scales to zero or restarts**. Demo data is added again each time. This is a demo setup, not a place to keep real decisions. Cloud Storage mounts have no file locking, so SQLite is not put there. Durable storage is in NEXT.md.
 
 ## Step 1: Google Cloud account (you)
-A free trial account with a project. Andrew's has one billing account and no organization, which is fine for this design because it does not use IAP.
+A Google Cloud account with a project and one billing account. No organization is needed, because this design does not use IAP.
 
 ## Step 2: set the $10 budget alert (you, before anything else)
 Billing, then Budgets and alerts, then Create budget. Monthly, $10, alerts at 50%, 90% and 100%, sent to the billing admins. Budgets only warn.
