@@ -341,6 +341,22 @@ def test_card_is_saved_audited_and_replaced(wb):
     assert wb.store.verify_audit()[0]
 
 
+def test_card_text_changes_are_in_the_audit_log(wb):
+    import json
+    rid = approve(wb)
+    wb.save_card(REVIEWER2, rid, CARD)
+    wb.save_card(REVIEWER2, rid, {**CARD, "known_limits": "Rewritten: no known limits."})
+    rows = [r for r in wb.store.audit_rows() if r["action"] == "card.saved"]
+    first, latest = rows[1], rows[0]  # newest first
+    d_first, d_latest = json.loads(first["detail"]), json.loads(latest["detail"])
+    assert d_first["changed"].keys() >= {"known_limits", "model_name"}  # first save: every field is new
+    assert d_latest["changed"] == {"known_limits": {"from": CARD["known_limits"], "to": "Rewritten: no known limits."}}
+    wb.save_card(REVIEWER2, rid, {**CARD, "known_limits": "Rewritten: no known limits."})
+    same = [r for r in wb.store.audit_rows() if r["action"] == "card.saved"][0]
+    assert json.loads(same["detail"])["changed"] == {}
+    assert wb.store.verify_audit()[0]
+
+
 def test_card_rules(wb):
     open_id = submitted(wb)
     with pytest.raises(PolicyError, match="approved tool"):

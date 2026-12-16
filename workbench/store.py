@@ -233,13 +233,19 @@ class Store:
     def save_card(self, rid: int, user: str, card: dict) -> None:
         cols = list(CARD_FIELDS)
         with self._tx() as c:
+            old = c.execute("SELECT * FROM model_cards WHERE request_id = ?", (rid,)).fetchone()
+            # Every field that differs from what was stored, with both values, so a rewrite of
+            # "Known limits" shows in the log. The first save lists every field as new.
+            changed = {k: {"from": old[k] if old else None, "to": card[k]}
+                       for k in cols if (old[k] if old else None) != card[k]}
             c.execute(
                 f"INSERT OR REPLACE INTO model_cards (request_id, {', '.join(cols)}, updated_by, updated_at)"
                 f" VALUES (?, {', '.join('?' for _ in cols)}, ?, ?)",
                 (rid, *[card[k] for k in cols], user, self.now()),
             )
             self._audit(c, user, "card.saved", rid, {"annual_cost_usd": card["annual_cost_usd"],
-                                                     "evaluated_on": card["evaluated_on"]})
+                                                     "evaluated_on": card["evaluated_on"],
+                                                     "changed": changed})
 
     def get_card(self, rid: int) -> dict | None:
         with self._read() as c:

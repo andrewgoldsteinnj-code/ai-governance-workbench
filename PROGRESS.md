@@ -76,3 +76,6 @@
 
 ## 2026-12-16: cost and router pages, KRI display fixes
 - Added reviewer-only `/cost` and `/router` (new `workbench/costpages.py`, `demo_decisions()` split out of `run_demo()` with the same output), nav links for reviewers, colour on status cells, and the KRI cost shown as `$3,600`. DECISIONS D16. Tests added in `tests/test_web.py`. Nothing deployed or merged.
+
+## 2026-12-16: card text changes in the audit log
+- `Store.save_card` now records each changed field with old and new text. Test written first and seen failing. 222 tests. Nothing deployed or merged.
