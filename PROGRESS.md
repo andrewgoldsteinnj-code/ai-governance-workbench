@@ -73,3 +73,6 @@
 
 ## 2026-12-15: stacked the KRI/cards/vendors branch and the cost tracker/router branch
 - Merged both draft branches onto one branch so they can be reviewed and run together. The cost tracker and router decision was D13 on its branch; it is D15 here because D13 and D14 belong to the KRI, cards and vendors work. No code changed apart from that number in comments, the docs and the sample report. Nothing deployed or merged.
+
+## 2026-12-16: cost and router pages, KRI display fixes
+- Added reviewer-only `/cost` and `/router` (new `workbench/costpages.py`, `demo_decisions()` split out of `run_demo()` with the same output), nav links for reviewers, colour on status cells, and the KRI cost shown as `$3,600`. DECISIONS D16. Tests added in `tests/test_web.py`. Nothing deployed or merged.

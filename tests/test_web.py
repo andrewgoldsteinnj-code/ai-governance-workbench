@@ -280,6 +280,35 @@ def test_kri_page_shows_status_words_and_csv_is_reviewers_only(srv):
     assert any(line.endswith("Audit chain,intact,green") for line in lines)
 
 
+def test_cost_and_router_pages_are_reviewers_only_and_labelled_as_sample(srv):
+    server, _ = srv
+    for path in ("/cost", "/router"):
+        assert call(server, "GET", path, USER)[0] == 403
+        status, html, _ = call(server, "GET", path, REVIEWER)
+        assert status == 200 and "Synthetic sample" in html and "not your inventory" in html
+        assert f'href="{path}"' in call(server, "GET", "/", REVIEWER)[1]
+        assert f'href="{path}"' not in call(server, "GET", "/", USER)[1]
+        assert call(server, "POST", path, REVIEWER, {})[0] in (403, 404)
+
+
+def test_cost_page_shows_the_sample_numbers_and_router_page_makes_no_call(srv):
+    server, _ = srv
+    _, html, _ = call(server, "GET", "/cost", REVIEWER)
+    assert "Spend with no owner (shadow AI)" in html and "Harborline" in html
+    assert "RED" in html and 'class="red"' in html
+    _, html, _ = call(server, "GET", "/router", REVIEWER)
+    assert "REFUSE" in html and "HUMAN" in html and "ROUTE" in html
+    assert "No model is called" in html and "HUMAN and REFUSE rows made no call" in html
+
+
+def test_kri_page_shows_cost_as_dollars_and_colours_statuses(srv):
+    server, _ = srv
+    submit(server)
+    _, html, _ = call(server, "GET", "/kri", REVIEWER)
+    assert 'class="green">GREEN' in html
+    assert "<td>$0</td>" in html.split("Recorded annual cost")[1][:200]
+
+
 CARD_FORM = {"model_name": "Notes model", "model_version": "2026-11", "intended_use": "Summaries of team meetings.",
              "out_of_scope": "", "known_limits": "Misses action items sometimes.",
              "human_oversight": "Owner reads every summary.", "monitoring": "Monthly sample of five summaries.",

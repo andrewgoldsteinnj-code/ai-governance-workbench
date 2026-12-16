@@ -1,6 +1,6 @@
 # AI cost and return, and a risk-aware router
 
-Two small modules that sit on the workbench inventory. They are not wired into the web app: they read the inventory the app writes, and run from the command line and the tests.
+Two small modules that sit on the workbench inventory. Reviewers can see both in the web app at `/cost` and `/router` (D16). Those pages are read only and show the built-in synthetic sample, not the live inventory, because the sample bill is tagged with the sample's own request ids. They can also run from the command line and the tests.
 
 Built with Claude Code, reviewed by Andrew Goldstein.
 

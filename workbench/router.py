@@ -178,8 +178,9 @@ class Router:
 
 # ---- demo --------------------------------------------------------------------
 
-def run_demo(inventory, models, as_of: date) -> tuple[str, Router]:
-    """Scripted requests against the sample inventory. No model is really called."""
+def demo_decisions(inventory, models, as_of: date) -> tuple[list[tuple[str, Decision]], int, Router]:
+    """Scripted requests against the sample inventory. Returns (label, decision) pairs, the
+    number of model calls made, and the router with its decision log. No model is really called: the call is a counter."""
     called: list[str] = []
     ids = {u.name: u.id for u in inventory.values()}
     router = Router(inventory, models, as_of, monthly_budget_usd=500.0, use_case_caps={ids["Clearpath Notes"]: 0.01})
@@ -196,12 +197,21 @@ def run_demo(inventory, models, as_of: date) -> tuple[str, Router]:
         ("Review overdue", router, Request(ids["DraftDesk"], 5000, 900)),
         ("Not in the inventory", router, Request(99, 1000, 200)),
     ]
-    lines = ["| Request | Tier | Outcome | Model | Est. cost | Reason |", "|---|---|---|---|---|---|"]
+    out = []
     for label, r, req in cases:
         d, _ = r.handle(req, call=called.append)
+        out.append((label, d))
+    return out, len(called), router
+
+
+def run_demo(inventory, models, as_of: date) -> tuple[str, Router]:
+    """The same scripted requests as a markdown table. Also returns a router for callers that want one."""
+    decisions, n_calls, router = demo_decisions(inventory, models, as_of)
+    lines = ["| Request | Tier | Outcome | Model | Est. cost | Reason |", "|---|---|---|---|---|---|"]
+    for label, d in decisions:
         lines.append(f"| {label} | {d.tier or '-'} | {d.outcome.upper()} | {d.model or 'none'} | "
                      f"${d.est_cost:,.4f} | {d.reason} |")
-    routes = sum(1 for ln in lines[2:] if "| ROUTE |" in ln)
-    lines += ["", f"Model calls made: {len(called)}. That is one per ROUTE row ({routes}). "
+    routes = sum(1 for _, d in decisions if d.outcome == "route")
+    lines += ["", f"Model calls made: {n_calls}. That is one per ROUTE row ({routes}). "
                   "HUMAN and REFUSE rows made no call.", ""]
     return "\n".join(lines), router

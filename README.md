@@ -18,7 +18,7 @@ Most companies can't say which AI tools their staff use, who approved them, or w
 8. **Audit log.** Every step is recorded, including denied attempts. Each entry holds the hash of the one before it, so editing or removing an entry in the middle breaks the chain, and the log page says so.
 
 ## AI cost and return, and a router
-Spend joined to the inventory (owner, tier, review date), shadow AI found by spend with no owner, key risk indicators, a one page executive report, and a small router that keeps each risk tier inside approved models and a quality bar. Synthetic data, command line only. See [docs/ai-cost-and-routing.md](docs/ai-cost-and-routing.md).
+Spend joined to the inventory (owner, tier, review date), shadow AI found by spend with no owner, key risk indicators, a one page executive report, and a small router that keeps each risk tier inside approved models and a quality bar. Synthetic data. Reviewers can see it at `/cost` and `/router`, read only, on the built-in sample and never on the live inventory. See [docs/ai-cost-and-routing.md](docs/ai-cost-and-routing.md).
 
 ## Recorded demo
 A captioned video and a click-through replay of the whole flow, with fictional data, as plain static files. See [demo/README.md](demo/README.md). It is made for GitHub Pages.
@@ -54,7 +54,8 @@ See [docs/aws-setup.md](docs/aws-setup.md). One Lambda function with a function 
 | deploy/gcp-cloudrun.sh, Dockerfile | One script to deploy a private Cloud Run service |
 | cloudbuild.yaml, deploy/gcp-cloudbuild-setup.sh | Deploy on merge with Cloud Build: tests, then a guard that refuses a public service, then deploy. Running since Dec 7 |
 | skills/azure-ai-deployment-check/ | A Claude skill that reads an Azure AI deployment's settings and drafts answers to the questionnaire. Read only. Not yet run against a real deployment |
-| workbench/aicost.py, workbench/router.py, workbench/aicost_sample.py, workbench/data/aicost/ | Cost and return join, KRIs, one page report, and the risk-aware router. Synthetic sample data, not wired into the web app |
+| workbench/costpages.py | The reviewer-only `/cost` and `/router` pages. They render the synthetic sample, not the live inventory |
+| workbench/aicost.py, workbench/router.py, workbench/aicost_sample.py, workbench/data/aicost/ | Cost and return join, KRIs, one page report, and the risk-aware router. Synthetic sample data |
 | tests/ | Rules, access control, escaping, CSRF, audit chain, and an end-to-end flow over real HTTP |
 
 Standard library only. No dependencies to install or update. (The demo's recording script uses Playwright and ffmpeg on the developer's machine only; the app and the demo page do not.)

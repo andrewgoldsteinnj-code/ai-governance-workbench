@@ -22,7 +22,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import risk
+from . import costpages, risk
 from .gauth import GoogleKeys, TokenError, cognito_keys, verify_cognito_token, verify_id_token
 from .core import ANSWERS, REVIEW_SOON_DAYS, STALE_OPEN_DAYS, PolicyError, Workbench
 
@@ -58,6 +58,9 @@ button{font:inherit;padding:.5rem 1rem;background:#14213d;color:#fff;border:0;bo
 button.danger{background:#991b1b}
 small,.muted{color:#52606d}
 .overdue{color:#991b1b;font-weight:600}
+td.red,td.out-refuse{background:#fbd5d5;color:#7f1d1d;font-weight:600}
+td.amber,td.out-human{background:#fdf0c4;color:#713f12;font-weight:600}
+td.green,td.out-route{background:#d9f2e3;color:#14532d;font-weight:600}
 """
 
 
@@ -183,6 +186,8 @@ def layout(title: str, body: str, user: str, reviewer: bool) -> str:
     if reviewer:
         links.append('<a href="/vendors">Vendors</a>')
         links.append('<a href="/kri">Key risk indicators</a>')
+        links.append('<a href="/cost">AI cost (sample)</a>')
+        links.append('<a href="/router">Router (sample)</a>')
         links.append('<a href="/audit">Audit log</a>')
     role = "reviewer" if reviewer else "requester"
     return (
@@ -353,6 +358,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.kri(user)
             if path == "/kri.csv":
                 return self.kri_csv(user)
+            if path == "/cost":
+                return self.sample_page(user, "AI cost and return (synthetic sample)", costpages.cost_page)
+            if path == "/router":
+                return self.sample_page(user, "Risk-aware router (synthetic sample)", costpages.router_page)
             if path == "/whoami":
                 return self.whoami(user)
             m = re.fullmatch(r"/requests/(\d{1,9})", path)
@@ -606,8 +615,13 @@ class Handler(BaseHTTPRequestHandler):
         out = []
         for r in rows:
             label = (r["status"] or "").upper() or "n/a"
-            cls = ' class="overdue"' if r["status"] == "red" else ""
-            shown = "none" if r["value"] is None else esc(r["value"])
+            cls = f' class="{esc(r["status"])}"' if r["status"] in ("red", "amber", "green") else ""
+            if r["value"] is None:
+                shown = "none"
+            elif "(USD)" in r["label"]:
+                shown = esc(f"${r['value']:,}")
+            else:
+                shown = esc(r["value"])
             out.append(f'<tr><td>{esc(r["label"])}</td><td>{shown}</td><td{cls}>{label}</td>'
                        f'<td><small>{esc(r["note"])}</small></td></tr>')
         body = (f"<p><strong>{counts['red']} red, {counts['amber']} amber, {counts['green']} green.</strong> "
@@ -617,6 +631,11 @@ class Handler(BaseHTTPRequestHandler):
                 "<table><tr><th>Indicator</th><th>Now</th><th>Status</th><th>What it means</th></tr>"
                 + "".join(out) + "</table>")
         self.page(200, "Key risk indicators", body, user)
+
+    def sample_page(self, user: str, title: str, render):
+        if not self.wb.is_reviewer(user):
+            raise PolicyError("Only reviewers can see the cost and router pages.", 403)
+        self.page(200, title, render(), user)
 
     def kri_csv(self, user: str):
         if not self.wb.is_reviewer(user):
