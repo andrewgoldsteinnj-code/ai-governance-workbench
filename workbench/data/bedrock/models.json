@@ -1,0 +1,11 @@
+{
+  "label": "SYNTHETIC stand-ins. Prices and quality scores are made up and are not AWS prices or benchmark results. bedrock_model_id values are placeholders: fill them in only after checking model access and current prices in the AWS console, and enter the date checked.",
+  "unit": "US dollars per million tokens (made up)",
+  "price_checked_on": null,
+  "models": [
+    {"name": "bedrock-small", "bedrock_model_id": "FILL-IN-AFTER-CHECKING-MODEL-ACCESS", "input_per_mtok": 1.00, "output_per_mtok": 5.00,
+     "quality": 78, "approved_tiers": ["Low", "Medium"], "note": "Stand-in for a small, cheap Bedrock model."},
+    {"name": "bedrock-large", "bedrock_model_id": "FILL-IN-AFTER-CHECKING-MODEL-ACCESS", "input_per_mtok": 3.00, "output_per_mtok": 15.00,
+     "quality": 92, "approved_tiers": ["Low", "Medium", "High"], "note": "Stand-in for a larger Bedrock model, the only one approved for High tier."}
+  ]
+}

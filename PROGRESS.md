@@ -79,3 +79,13 @@
 
 ## 2026-12-16: card text changes in the audit log
 - `Store.save_card` now records each changed field with old and new text. Test written first and seen failing. 222 tests. Nothing deployed or merged.
+
+## 2026-12-16: Bedrock gateway prototype (mock only)
+- Added `workbench/bedrock_gateway.py` (masking, Guardrail and cap on every call, draft with second-person approval, invocation log to billing lines), `workbench/bedrock_demo.py`, a placeholder model catalog, `deploy/bedrock-governance.yaml` (not applied), `scripts/bedrock_smoke.py` (not run) and `docs/bedrock-gateway.md`. Tests in `tests/test_bedrock_gateway.py`. DECISIONS D17. No AWS call was made and nothing was created.
+
+
+## 2026-12-16: Bedrock gateway, second pass (mock only)
+- Added cue based name masking and a residual scan, a hash-chained review log for edits and approvals, flags that need acknowledgement, a fail-closed model error path and an input cap. Looked at LocalStack and did not use it (docs/bedrock-gateway.md). Still no AWS call and no spend.
+
+## 2026-12-16: live attempt blocked by account verification
+- Looked up prices (AWS Price List API), added `models-live.json` and a labelled no-Guardrail test mode. The first live Converse calls were refused because the AWS account is still being verified; the batch stopped after three failures. Spend $0. Fixed an email masking bug found while preparing the run (a known name inside an address cut the address apart).
