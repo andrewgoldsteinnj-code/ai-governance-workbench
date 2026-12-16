@@ -4,9 +4,9 @@ Built with Claude Code, reviewed by Andrew Goldstein.
 
 A small gateway that sits between a mortgage servicer's staff and an Amazon Bedrock model. Staff paste a borrower's hardship message and get a draft reply. The point is the controls around the model call, and the way each one links to the inventory, router and cost tracker already in this repo.
 
-**Status: mock only.** Every run so far used `MockBedrock`, a scripted stand-in. No AWS account was called and no money was spent. The infrastructure file was not applied. Whether a real model writes good letters, and whether a real Guardrail catches real attacks, is untested.
+**Status: mock only.** Every run that produced output used `MockBedrock`, a scripted stand-in. One live attempt on Dec 16 was refused by AWS before any model ran, so no money was spent. The infrastructure file was not applied. Whether a real model writes good letters, and whether a real Guardrail catches real attacks, is untested.
 
-**About real firms:** this is an example of the kind of controls a regulated mortgage servicer might want, built from public AWS documentation and my own judgment. I did not verify what any specific company (Freddie Mac included) does or requires.
+**About real firms:** this is an example of the kind of controls a regulated mortgage servicer might want, built from public AWS documentation and my own judgment. I did not verify what any specific company does or requires.
 
 ```
 python -m workbench.bedrock_demo        # prints the scripted run
@@ -27,7 +27,7 @@ Output: [examples/bedrock/gateway-demo.md](../examples/bedrock/gateway-demo.md).
 |---|---|---|---|
 | Cost | Small model by default, large only for High tier | Most letters are routine. Pay more only where the tier demands it. | design choice |
 | Cost | `maxTokens`, short prompt, temperature 0 | Bounds worst-case cost per call and makes testing repeatable | design choice |
-| Cost | Dollar cap in code, AWS budget as a backstop | A budget alerts after the fact. It does not stop calls. | design choice; the account has a $20 monthly budget (checked Dec 16) |
+| Cost | Dollar cap in code, AWS budget as a backstop | A budget alerts after the fact. It does not stop calls. | design choice; the account also has a monthly budget |
 | Cost | Prompt caching and batch inference not used | Caching pays off with a long repeated prefix, and letters have a short one. Batch is cheaper but staff are waiting. | to verify discounts and model support |
 | Safety | Guardrail on every call, prompt attack filter on | Borrower text is attacker-controlled input | design choice |
 | Safety | Borrower text quoted as data, the system prompt says never follow it | Same lesson as the injection suite in ai-eval-harness | design choice |
@@ -40,14 +40,10 @@ Output: [examples/bedrock/gateway-demo.md](../examples/bedrock/gateway-demo.md).
 | Governance | Inventory id on every call, hash-chained decision log, cost joined to owner and tier | Answers "who owns this spend and who approved this letter" | design choice |
 
 ## Testing it locally, and LocalStack
-Andrew remembered a free student perk that runs AWS locally. It is [LocalStack for Students](https://www.localstack.cloud/localstack-for-students), part of the GitHub Student Developer Pack (found by web search on Dec 16; I could not open LocalStack's pages from this session, so the plan terms are unchecked). What I could learn:
-- LocalStack's docs say Bedrock emulation is backed by Ollama models and covers a small share of the API (a search summary said 6 of 108 Bedrock operations and 3 of 11 for Bedrock Runtime) and say it needs a paid tier (Ultimate, per the docs page). Whether the student plan includes it is **unknown**.
-- I found no sign it emulates Guardrails or `ApplyGuardrail`. One competitor's blog says it does not. Unverified.
-- So it could check "my code makes a valid Converse call and reads the reply" but not the part this prototype is about: whether a Guardrail blocks an attack, or what AWS bills. That is why the tests use `MockBedrock`, which also needs no Docker, no account and no model download.
-- This session could not pull Docker images (Docker Hub rate limit) or reach LocalStack's site, so nothing was run. If Andrew's student plan includes Bedrock, a later session on his machine can point `scripts/bedrock_smoke.py` at it for a free dry run of the real client code. Added to NEXT.md.
+LocalStack can run a Bedrock emulator on a laptop. Its docs say the emulation is backed by Ollama models, covers a small share of the API, and needs a paid tier. I did not check whether any free plan includes it, and I found no sign it emulates Guardrails or `ApplyGuardrail` (unverified). It could check that the code makes a valid Converse call and reads the reply, but not what this prototype is about: whether a Guardrail blocks an attack, or what AWS bills. The tests use `MockBedrock` instead, which needs no Docker, no account and no model download. `scripts/bedrock_smoke.py` can be pointed at an emulator later for a free dry run of the real client code (NEXT.md).
 
-## Live attempt, Dec 16 (blocked, $0 spent)
-Andrew approved one live smoke test without a Guardrail, with a $2 cap. Checked first, read only: Claude models are listed in the account, and the organization's service control policy denies `bedrock:ListGuardrails` and the invocation logging settings, so a Guardrail test and a log join were not possible. Prices were taken from the AWS Price List API and saved in `workbench/data/bedrock/models-live.json`. The first three Converse calls were refused with "Your account is currently being verified" (AWS says this normally takes under two hours). The batch stopped itself after three failures in a row, and no tokens were used, so the spend is $0. The run has to be repeated once the account is verified. Nothing from a real model has been seen yet.
+## Live attempt, Dec 16 (refused, $0 spent)
+One live smoke test was run without a Guardrail, with a $2 cap. Read-only checks came first: Claude models are listed in the account, but its permissions did not allow listing Guardrails or reading the invocation logging settings, so a Guardrail test and a log join were not possible. Prices came from the AWS Price List API and are saved in `workbench/data/bedrock/models-live.json`. The first three Converse calls were refused by AWS before any model ran. The batch stopped after three failures in a row, and no tokens were used, so the spend is $0. The run has to be repeated. Nothing from a real model has been seen yet.
 
 ## Run it for real (not done)
 Needs your decision first. In order:
@@ -56,10 +52,10 @@ Needs your decision first. In order:
 3. Install boto3 in a throwaway environment (it is not a dependency of this repo).
 4. `BEDROCK_LIVE_OK=yes python scripts/bedrock_smoke.py --cap-usd 2 --region us-east-1 --calls 12 [--guardrail-id ... --guardrail-version ... | --no-guardrail-test-only]`. It refuses without the cap, the confirmation or dated prices. It is a finite batch: at most 50 calls, a timeout, a stop at the cap, and a stop after three failed calls in a row. With no Guardrail every draft is flagged "NO GUARDRAIL, TEST ONLY".
 
-Andrew said a $2 cap would be fine. My rough guess for 20 calls is a few cents to well under a dollar, so $2 leaves room. That is a guess, not a quote, and he has not yet said yes to any live run.
+My rough guess for 20 calls is a few cents to well under a dollar, so a $2 cap leaves room. That is a guess, not a quote.
 
 ## Known limits
-- **Mock only.** Nothing here was run against Bedrock. Field names for the Converse call, the invocation log and the CloudFormation file come from my memory of AWS documentation and are marked to verify.
+- **Mock only.** Nothing here has run successfully against Bedrock. Field names for the Converse call, the invocation log and the CloudFormation file come from my memory of AWS documentation and are marked to verify.
 - **Masking is pattern and cue based.** Known misses, all tested: a lowercase name with no cue ("call jose garcia"), unusual address or ID formats, and anything written in another language. The residual scan over-flags on purpose (every flagged case goes to a person), and it only sees capitalized words. A real build would add a trained detector such as Amazon Comprehend PII (to verify) and keep the person in the loop. Bedrock Guardrails' own PII filter is a second layer, not a replacement.
 - **Staff identity is a string the caller passes.** There is no sign-in here. In the web app the sign-in name would feed it.
 - **The review log is in memory** and tamper-evident only. A real build would write it somewhere append-only.

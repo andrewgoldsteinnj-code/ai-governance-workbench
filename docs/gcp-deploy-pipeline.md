@@ -12,18 +12,18 @@ How can Claude get changes onto the Cloud Run service without anyone pasting a k
 **2. Google's skills repo** ([google/skills](https://github.com/google/skills)). Read `cloud-run-basics`, `google-cicd-deploy` and `google-cloud-recipe-auth`. They are guidance, not access. They agree with this plan: no service account keys, impersonation for people, Workload Identity Federation for outside systems, and the role list for image deploys. Two things to know before installing them: they tell an agent to tag every `gcloud` command with a usage label (the skill and version only, no user data, and you can ask for it to be left off), and `cloud-run-basics` recommends `--no-invoker-iam-check` for public services. That flag makes a service public without an `allUsers` entry, so the guard below checks for it too.
 
 **3. GitHub as the deployer.** Two ways:
-- *GitHub Actions with Workload Identity Federation.* No stored secret at all: GitHub's signed job token is swapped for a one-hour Google token. The cleanest. But Actions jobs on this account do not start ("recent account payments have failed or your spending limit needs to be increased"), so it cannot run until that is fixed on GitHub.
+- *GitHub Actions with Workload Identity Federation.* No stored secret at all: GitHub's signed job token is swapped for a one-hour Google token. The cleanest. But it needs GitHub Actions, which were not available for this repo, so it was not used.
 - *A Cloud Build trigger connected to the repo.* Google watches the repo and runs `cloudbuild.yaml` in your project, on your credits. You approve the Cloud Build GitHub App in your browser, and Google keeps the GitHub token it gets in Secret Manager in your project ([how the connection works](https://docs.cloud.google.com/build/docs/automating-builds/github/connect-repo-github)). Builds get 2,500 free build-minutes a month at the default size ([pricing](https://cloud.google.com/build/pricing)). No Google credential ever goes to GitHub or to Claude.
 
 ## Choice: Cloud Build trigger, deploy on merge
 - Claude never holds a Google credential. Claude opens a PR, Andrew says yes, the PR is merged, Google tests and deploys.
 - Until Dec 7 each build also waited for Andrew to click Approve in Google Cloud. That step was dropped at Andrew's request (DECISIONS D10); see "What deploys without a click" below.
-- It works today, without the GitHub billing fix.
+- It does not need GitHub Actions.
 - It keeps the rule that nothing merges without Andrew's yes.
-- Trade-off: one stored secret exists (the GitHub App token), held by Google in your project and read only by Google's Cloud Build agent. The Actions route has none, and is the move once GitHub billing is fixed (NEXT.md).
+- Trade-off: one stored secret exists (the GitHub App token), held by Google in your project and read only by Google's Cloud Build agent. The Actions route has none, and is the better option if Actions become available (NEXT.md).
 
 ## Improvements found while planning, and built in
-- **Approval on every build (dropped Dec 7, D10).** This repo is private on GitHub's free plan, so `main` cannot be protected (GitHub answers "Upgrade to GitHub Pro"). Anyone with write access, including Claude's GitHub access, could push to `main`. `--require-approval` made every build wait for a click in Google Cloud. It is now off.
+- **Approval on every build (dropped Dec 7, D10).** `main` cannot be protected on this repo's GitHub plan, so anyone with write access, including Claude's GitHub access, could push to `main`. `--require-approval` made every build wait for a click in Google Cloud. It is now off.
 - **Guard before and after the deploy** (`deploy/cloudbuild-guard.sh`, `deploy/cloudbuild_guard.py`). Refuses if the service is public (an `allUsers` or `allAuthenticatedUsers` entry, or the Invoker check turned off), is not in `googleiam` mode, has an empty allowlist, or allows more than one instance. It never creates a service.
 - **Code only.** The deploy step sets the image and `--max-instances=1`. It does not touch settings, the allowlist or who may open the app, so no emails sit in the repo or the trigger.
 - **Least privilege.** `workbench-ci` gets Cloud Run Developer on this one service (it can update the service but cannot change who may call it), Artifact Registry Writer on one repository, Service Account User on the service's own identity, and log writing. No keys, no Owner or Editor, and its roles do not expire, unlike `workbench-deployer`'s.
