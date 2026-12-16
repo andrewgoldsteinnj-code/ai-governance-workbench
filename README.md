@@ -23,6 +23,9 @@ Spend joined to the inventory (owner, tier, review date), shadow AI found by spe
 ## Bedrock gateway (prototype, mock only)
 A governed gateway for drafting mortgage hardship letters with an Amazon Bedrock model: personal data masked before the model, a Guardrail and token cap on every call, a dollar cap, draft-only output that a second person approves, and Bedrock invocation logs joined to the cost tracker. Run only against a scripted mock; nothing was sent to AWS. See [docs/bedrock-gateway.md](docs/bedrock-gateway.md).
 
+## Try it in your browser
+A page you can use right now: pick a person, ask for a tool, score the vendor, decide, try the things the rules refuse, and tamper with the audit log to watch the chain break. It is a JavaScript copy of the rules, checked against this app's Python by a test, and runs with no server. It leaves out key risk indicators, model cards, vendors, cost, the Bedrock gateway and real sign-in. See [web/README.md](web/README.md).
+
 ## Recorded demo
 A captioned video and a click-through replay of the whole flow, with fictional data, as plain static files. See [demo/README.md](demo/README.md). It is made for GitHub Pages.
 
@@ -89,3 +92,4 @@ Standard library only. No dependencies to install or update. (The demo's recordi
 - Partly run on Azure: deployed, sign-in not completed (see the Azure section).
 - On Google Cloud the signed-in pages through the proxy are not fully checked. On Cloud Run the SQLite file is wiped when the service scales to zero.
 - The AWS script has not been run. On Lambda the SQLite file is in `/tmp` and lost when the function is recycled, and the function URL is reachable by anyone, with the app's Cognito sign-in as the gate.
+- The browser lab in `web/` is a JavaScript copy of the core rules, not this app. A parity test compares them on scripted and random sessions, but a rule changed in Python without running that test will drift.
