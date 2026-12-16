@@ -1,0 +1,97 @@
+# Bedrock governance baseline for the hardship letter gateway. NOT APPLIED. Nothing here has been
+# created in any AWS account, and it has not been linted by cfn-lint or checked against a real stack.
+# Items marked TO VERIFY come from my memory of AWS documentation. Check each against the current docs
+# before deploying. Replace the two parameters, then read every line.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Least-privilege role, Guardrail, encrypted log bucket and private endpoint for a Bedrock gateway (draft, not applied)
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  PrivateSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+  ModelArn:
+    Type: String
+    Description: ARN of the one approved model, or inference profile. No wildcard. TO VERIFY the ARN form for the model chosen.
+
+Resources:
+  LogKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: Encrypts Bedrock invocation logs
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AccountRootManagesKey
+            Effect: Allow
+            Principal: {AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"}
+            Action: "kms:*"
+            Resource: "*"
+
+  LogBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: aws:kms, KMSMasterKeyID: !GetAtt LogKey.Arn}
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      LifecycleConfiguration:
+        Rules:
+          - {Id: expire-30-days, Status: Enabled, ExpirationInDays: 30}
+
+  HardshipGuardrail:
+    Type: AWS::Bedrock::Guardrail   # TO VERIFY property names
+    Properties:
+      Name: hardship-letters
+      BlockedInputMessaging: "This request was stopped by a safety filter."
+      BlockedOutputsMessaging: "This reply was stopped by a safety filter."
+      ContentPolicyConfig:
+        FiltersConfig:
+          - {Type: PROMPT_ATTACK, InputStrength: HIGH, OutputStrength: NONE}
+      TopicPolicyConfig:
+        TopicsConfig:
+          - {Name: legal-advice, Definition: "Giving legal or tax advice.", Type: DENY}
+          - {Name: outcome-promises, Definition: "Promising a loan modification, forbearance or any outcome.", Type: DENY}
+      SensitiveInformationPolicyConfig:
+        PiiEntitiesConfig:
+          - {Type: US_SOCIAL_SECURITY_NUMBER, Action: BLOCK}
+
+  GatewayRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: "sts:AssumeRole"}
+      Policies:
+        - PolicyName: invoke-one-model-with-guardrail
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: InvokeOneModelOnlyWithTheGuardrail
+                Effect: Allow
+                Action: "bedrock:InvokeModel"   # Converse is authorized by this action. TO VERIFY.
+                Resource: !Ref ModelArn
+                Condition:
+                  StringEquals:
+                    "bedrock:GuardrailIdentifier": !GetAtt HardshipGuardrail.GuardrailArn   # TO VERIFY the condition key and value form
+              - Sid: ApplyTheGuardrail
+                Effect: Allow
+                Action: "bedrock:ApplyGuardrail"
+                Resource: !GetAtt HardshipGuardrail.GuardrailArn
+
+  BedrockRuntimeEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.bedrock-runtime"
+      VpcId: !Ref VpcId
+      SubnetIds: !Ref PrivateSubnetIds
+      PrivateDnsEnabled: true
+
+# Not in this template, done by hand and written down in docs/bedrock-gateway.md:
+#   - Bedrock model invocation logging, pointed at LogBucket, text delivery of prompts and replies OFF
+#     (token counts and request metadata are enough for the cost join). TO VERIFY the setting names.
+#   - Model access for the one model, which may need a one-time use-case form for some providers.
+#   - A budget action or alarm. A budget only alerts. The dollar cap that stops calls lives in the gateway.
