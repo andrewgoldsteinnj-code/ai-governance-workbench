@@ -1,0 +1,11 @@
+{
+  "label": "Prices checked 2026-12-16 from the AWS Price List API (service AmazonBedrockFoundationModels, region us-east-1, on-demand standard tier, the non-global rows that match the us. inference profiles, publication date 2026-12-15). Quality scores are still unmeasured stand-ins. Check the AWS pricing page again before relying on these.",
+  "unit": "US dollars per million tokens",
+  "price_checked_on": "2026-12-16",
+  "models": [
+    {"name": "bedrock-small", "bedrock_model_id": "us.anthropic.claude-haiku-5-5", "input_per_mtok": 0.11, "output_per_mtok": 0.55,
+     "quality": 78, "approved_tiers": ["Low", "Medium"], "note": "Claude Haiku 5.5 through the US inference profile."},
+    {"name": "bedrock-large", "bedrock_model_id": "us.anthropic.claude-sonnet-5-5", "input_per_mtok": 2.20, "output_per_mtok": 11.00,
+     "quality": 92, "approved_tiers": ["Low", "Medium", "High"], "note": "Claude Sonnet 5.5 through the US inference profile."}
+  ]
+}

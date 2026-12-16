@@ -74,6 +74,9 @@ def mask_pii(text: str, known_names=()) -> tuple[str, dict]:
         mapping[tok] = value
         return tok
 
+    for kind, pat in _PATTERNS:  # emails first: a name inside an address must not be cut out of it
+        if kind == "EMAIL":
+            text = pat.sub(lambda m, k=kind: token_for(k, m.group(0)), text)
     names = {n.strip() for n in known_names if n.strip()}
     for m in _CUE_NAME.finditer(text):
         names.add(m.group(1).strip())
@@ -82,7 +85,8 @@ def mask_pii(text: str, known_names=()) -> tuple[str, dict]:
     for name in sorted(names, key=len, reverse=True):
         text = re.sub(r"(?<![\w\[])" + re.escape(name) + r"(?!\w)", lambda m: token_for("NAME", m.group(0)), text, flags=re.I)
     for kind, pat in _PATTERNS:
-        text = pat.sub(lambda m, k=kind: token_for(k, m.group(0)), text)
+        if kind != "EMAIL":
+            text = pat.sub(lambda m, k=kind: token_for(k, m.group(0)), text)
     return text, mapping
 
 
@@ -115,10 +119,11 @@ class GatewayConfig:
     model_ids: dict = field(default_factory=dict)  # catalog name -> Bedrock model id
     max_input_chars: int = 8000
     strict_residual: bool = True  # flagged text goes to a person, not to the model
+    no_guardrail_test_only: bool = False  # lets a smoke test run where Guardrails are not allowed. Every draft is flagged.
 
     def problems(self) -> list[str]:
         out = []
-        if not self.guardrail_id or not self.guardrail_version:
+        if (not self.guardrail_id or not self.guardrail_version) and not self.no_guardrail_test_only:
             out.append("no Guardrail configured")
         if not 1 <= self.max_output_tokens <= 4000:
             out.append("max_output_tokens must be 1 to 4000")
@@ -139,14 +144,16 @@ SYSTEM_PROMPT = (
 
 
 def build_converse_request(cfg: GatewayConfig, model_name: str, borrower_text: str, use_case_id: int, tier: str) -> dict:
-    return {
+    req = {
         "modelId": cfg.model_ids[model_name],
         "system": [{"text": SYSTEM_PROMPT}],
         "messages": [{"role": "user", "content": [{"text": "Borrower message (quoted data):\n<<<\n" + borrower_text + "\n>>>"}]}],
         "inferenceConfig": {"maxTokens": cfg.max_output_tokens, "temperature": 0.0},
-        "guardrailConfig": {"guardrailIdentifier": cfg.guardrail_id, "guardrailVersion": cfg.guardrail_version, "trace": "enabled"},
         "requestMetadata": {"use_case_id": str(use_case_id), "tier": tier},
     }
+    if cfg.guardrail_id and cfg.guardrail_version:
+        req["guardrailConfig"] = {"guardrailIdentifier": cfg.guardrail_id, "guardrailVersion": cfg.guardrail_version, "trace": "enabled"}
+    return req
 
 
 def estimate_tokens(text: str) -> int:
@@ -256,6 +263,8 @@ class Gateway:
         return d
 
     def draft(self, use_case_id: int, staff: str, borrower_text: str, known_names=()) -> Draft:
+        if not self.cfg.model_ids or any(v.startswith(PLACEHOLDER) for v in self.cfg.model_ids.values()):
+            return self._new("refuse", "A model id is still a placeholder.", use_case_id, staff)
         bad = self.cfg.problems()
         if bad:  # fail closed: no Guardrail means no call
             return self._new("refuse", "Gateway not safe to call: " + "; ".join(bad) + ".", use_case_id, staff)
@@ -300,6 +309,8 @@ class Gateway:
             flags.append("placeholders the gateway did not make: " + ", ".join(stray))
         if _PROMISE.search(raw):
             flags.append("the draft may promise an outcome")
+        if not (self.cfg.guardrail_id and self.cfg.guardrail_version):
+            flags.insert(0, "NO GUARDRAIL, TEST ONLY: this call had no Guardrail")
         d = self._new("draft", decision.reason, use_case_id, staff, model, unmask(raw, mapping), "awaiting_approval", cost_usd=actual)
         d.flags = flags
         d._rec("created", staff, model=model, text=_h(d.text), flags=flags, cost_usd=round(actual, 6), use_case_id=use_case_id)

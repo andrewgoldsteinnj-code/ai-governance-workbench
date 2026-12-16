@@ -86,3 +86,6 @@
 
 ## 2026-12-16: Bedrock gateway, second pass (mock only)
 - Added cue based name masking and a residual scan, a hash-chained review log for edits and approvals, flags that need acknowledgement, a fail-closed model error path and an input cap. Looked at LocalStack and did not use it (docs/bedrock-gateway.md). Still no AWS call and no spend.
+
+## 2026-12-16: live attempt blocked by account verification
+- Looked up prices (AWS Price List API), added `models-live.json` and a labelled no-Guardrail test mode. The first live Converse calls were refused because the AWS account is still being verified; the batch stopped after three failures. Spend $0. Fixed an email masking bug found while preparing the run (a known name inside an address cut the address apart).

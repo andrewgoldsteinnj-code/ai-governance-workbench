@@ -46,12 +46,15 @@ Andrew remembered a free student perk that runs AWS locally. It is [LocalStack f
 - So it could check "my code makes a valid Converse call and reads the reply" but not the part this prototype is about: whether a Guardrail blocks an attack, or what AWS bills. That is why the tests use `MockBedrock`, which also needs no Docker, no account and no model download.
 - This session could not pull Docker images (Docker Hub rate limit) or reach LocalStack's site, so nothing was run. If Andrew's student plan includes Bedrock, a later session on his machine can point `scripts/bedrock_smoke.py` at it for a free dry run of the real client code. Added to NEXT.md.
 
+## Live attempt, Dec 16 (blocked, $0 spent)
+Andrew approved one live smoke test without a Guardrail, with a $2 cap. Checked first, read only: Claude models are listed in the account, and the organization's service control policy denies `bedrock:ListGuardrails` and the invocation logging settings, so a Guardrail test and a log join were not possible. Prices were taken from the AWS Price List API and saved in `workbench/data/bedrock/models-live.json`. The first three Converse calls were refused with "Your account is currently being verified" (AWS says this normally takes under two hours). The batch stopped itself after three failures in a row, and no tokens were used, so the spend is $0. The run has to be repeated once the account is verified. Nothing from a real model has been seen yet.
+
 ## Run it for real (not done)
 Needs your decision first. In order:
 1. Enable model access for two models in the AWS console, then create the Guardrail (or apply the template after reading it).
-2. Enter checked prices and today's date in `workbench/data/bedrock/models.json`. The prices there are made up.
+2. `workbench/data/bedrock/models-live.json` has prices checked on Dec 16 and the US inference profile ids for Claude Haiku 5.5 and Sonnet 5.5. Check them again before relying on them. The prices in `models.json` are made up and are used only by the mock demo.
 3. Install boto3 in a throwaway environment (it is not a dependency of this repo).
-4. `BEDROCK_LIVE_OK=yes python scripts/bedrock_smoke.py --cap-usd 5 ...`. It refuses without the cap, the confirmation or dated prices, and stops when the cap is reached.
+4. `BEDROCK_LIVE_OK=yes python scripts/bedrock_smoke.py --cap-usd 2 --region us-east-1 --calls 12 [--guardrail-id ... --guardrail-version ... | --no-guardrail-test-only]`. It refuses without the cap, the confirmation or dated prices. It is a finite batch: at most 50 calls, a timeout, a stop at the cap, and a stop after three failed calls in a row. With no Guardrail every draft is flagged "NO GUARDRAIL, TEST ONLY".
 
 Andrew said a $2 cap would be fine. My rough guess for 20 calls is a few cents to well under a dollar, so $2 leaves room. That is a guess, not a quote, and he has not yet said yes to any live run.
 

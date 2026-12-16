@@ -27,6 +27,11 @@ def test_mask_removes_each_kind_and_round_trips():
     assert unmask(masked, m).replace(" ", "") == demo.CASE.replace(" ", "")
 
 
+def test_email_is_masked_whole_even_when_it_contains_a_known_name():
+    masked, _ = mask_pii("Write to dana.whitfield@example.test please", ["Dana Whitfield"])
+    assert "example.test" not in masked and "[EMAIL_1]" in masked
+
+
 def test_same_value_gets_same_token():
     masked, m = mask_pii("Dana Whitfield wrote. dana whitfield again.", ["Dana Whitfield"])
     assert masked.count("[NAME_1]") == 2 and len(m) == 1
@@ -249,10 +254,45 @@ def test_smoke_script_refuses_without_confirmation(monkeypatch, capsys):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     monkeypatch.delenv("BEDROCK_LIVE_OK", raising=False)
-    args = ["--cap-usd", "1", "--region", "us-east-1", "--guardrail-id", "g", "--guardrail-version", "1",
-            "--small-model-id", "a", "--large-model-id", "b"]
+    args = ["--cap-usd", "1", "--region", "us-east-1"]
     assert mod.main(args) == 2
     monkeypatch.setenv("BEDROCK_LIVE_OK", "yes")
     assert mod.main(args[:1] + ["50"] + args[2:]) == 2           # cap above 5 dollars
-    assert mod.main(args) == 2                                   # prices not dated
-    assert "price_checked_on" in capsys.readouterr().out
+    assert mod.main(args) == 2                                   # no guardrail and no test-only flag
+
+
+def test_no_guardrail_test_mode_is_labelled_and_sends_no_guardrail_config():
+    models, _ = load_catalog()
+    client = MockBedrock()
+    cfg = GatewayConfig("us-east-1", "", "", 600, IDS, no_guardrail_test_only=True)
+    d = Gateway(Router(demo.INVENTORY, models, demo.AS_OF, 0.05), cfg, client).draft(1, demo.STAFF, "hello")
+    assert d.outcome == "draft" and d.flags[0].startswith("NO GUARDRAIL, TEST ONLY")
+    assert "guardrailConfig" not in client.sent[0]
+    with pytest.raises(PermissionError):
+        d.approve(demo.REVIEWER)  # the label must be acknowledged
+
+
+def test_placeholder_model_ids_stop_a_call():
+    models, ids = load_catalog()
+    cfg = GatewayConfig("us-east-1", "g", "1", 600, ids)  # the synthetic catalog's ids are placeholders
+    d = Gateway(Router(demo.INVENTORY, models, demo.AS_OF, 0.05), cfg, MockBedrock()).draft(1, demo.STAFF, "hello")
+    assert d.outcome == "refuse" and "placeholder" in d.reason
+
+
+def test_live_catalog_is_dated_and_has_real_looking_ids():
+    import json
+    raw = json.loads((ROOT / "workbench/data/bedrock/models-live.json").read_text())
+    assert raw["price_checked_on"] and all(m["bedrock_model_id"].startswith("us.anthropic.") for m in raw["models"])
+
+
+def test_batch_runs_finite_and_stops_at_the_cap(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("smoke2", ROOT / "scripts/bedrock_smoke.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    res = mod.run_batch(MockBedrock(), cap_usd=0.0002, calls=12, timeout_s=30, region="us-east-1")
+    assert len(res["rows"]) <= 12 and res["stopped_because"] == "dollar cap reached"
+    assert res["guardrail"].startswith("NONE") and res["router_total_usd"] <= 0.0002 + 1e-9
+    full = mod.run_batch(MockBedrock(), cap_usd=2.0, calls=12, timeout_s=30, region="us-east-1")
+    assert len(full["rows"]) == 12 and full["review_log_ok"]
+    assert any(r["outcome"] == "human" for r in full["rows"])  # the Trenton message never reaches the model
