@@ -57,3 +57,25 @@
 
 ## 2026-12-07: AWS script run against the moto simulator
 - Ran `deploy/aws-lambda.sh` against a local moto server in a throwaway environment (moto is not a repo dependency). Fixed the app client step for AWS CLI v1, which downloads `https://` arguments; made the final check fail on any unexpected answer; accepted the exact string `"true"` for Cognito's `email_verified`. Added `tests/test_aws_moto.py`, skipped unless moto is installed. Details in docs/aws-setup.md.
+
+## 2026-12-15: key risk indicators page (portfolio-ideas #27, first piece)
+- Added `/kri` for reviewers, `Workbench.kri()` and `Store.count_audit()`, with tests in `tests/test_core.py` and `tests/test_web.py`. DECISIONS D13. Nothing deployed or merged.
+
+## 2026-12-15: KRI statuses and CSV export
+- Added green, amber and red statuses and `/kri.csv` to the key risk indicators page. 169 tests. Nothing deployed or merged.
+
+## 2026-12-15: model cards, vendor records, more KRI rows
+- Added `model_cards` and `vendor_records` tables, the card form on the request page, the `/vendors` page, five new KRI rows, demo data and docs. DECISIONS D14. 191 tests. Nothing deployed or merged.
+
+## 2026-12-15: AI cost and return tracker, and a risk-aware router
+- Added `workbench/aicost.py` (join of a tagged bill to the inventory, value claims, KRIs, one page report), `workbench/router.py` (tier limits, cheapest model inside them, budget caps, fail closed, hash-chained decision log), `workbench/aicost_sample.py` (fictional inventory built through the real workbench rules) and synthetic data in `workbench/data/aicost/`. Sample outputs in `examples/aicost/`, guide in `docs/ai-cost-and-routing.md`, decision D15.
+- Not wired into the web app. All numbers and quality scores are synthetic. No model was run and nothing was deployed.
+
+## 2026-12-15: stacked the KRI/cards/vendors branch and the cost tracker/router branch
+- Merged both draft branches onto one branch so they can be reviewed and run together. The cost tracker and router decision was D13 on its branch; it is D15 here because D13 and D14 belong to the KRI, cards and vendors work. No code changed apart from that number in comments, the docs and the sample report. Nothing deployed or merged.
+
+## 2026-12-16: cost and router pages, KRI display fixes
+- Added reviewer-only `/cost` and `/router` (new `workbench/costpages.py`, `demo_decisions()` split out of `run_demo()` with the same output), nav links for reviewers, colour on status cells, and the KRI cost shown as `$3,600`. DECISIONS D16. Tests added in `tests/test_web.py`. Nothing deployed or merged.
+
+## 2026-12-16: card text changes in the audit log
+- `Store.save_card` now records each changed field with old and new text. Test written first and seen failing. 222 tests. Nothing deployed or merged.

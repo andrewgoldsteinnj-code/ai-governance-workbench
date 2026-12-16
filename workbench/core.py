@@ -18,6 +18,12 @@ ANSWERS = ("yes", "partial", "no", "unknown", "na")
 DECISIONS = {"approve": "approved", "conditional": "conditional", "reject": "rejected"}
 OPEN_STATES = ("submitted", "assessed")
 MAX_LEN = {"tool_name": 100, "vendor": 100, "use_case": 1000, "note": 1000, "answer_note": 300}
+STALE_RED_COUNT = 3    # this many stale open requests turns the indicator from amber to red
+STALE_OPEN_DAYS = 14   # an open request older than this counts as stale (judgment call, DECISIONS D13)
+REVIEW_SOON_DAYS = 30  # a review due within this many days counts as due soon
+CONCENTRATION_TOOLS = 3     # a vendor supplying this many approved tools counts as a concentration (D14)
+CONTRACT_REVIEW_MONTHS = 12  # a vendor contract review older than this is stale
+MAX_COST_USD = 100_000_000
 DEMO_REQUESTER = "demo.requester@example.test"
 DEMO_REVIEWER = "demo.reviewer@example.test"
 
@@ -36,6 +42,10 @@ def add_months(d: date, months: int) -> date:
     return date(year, month, min(d.day, calendar.monthrange(year, month)[1]))
 
 
+def add_days(d: date, days: int) -> date:
+    return date.fromordinal(d.toordinal() + days)
+
+
 class Workbench:
     def __init__(self, store: Store, reviewers: set[str], second_reviewer_for_high: bool = True):
         self.store = store
@@ -48,6 +58,210 @@ class Workbench:
 
     def is_reviewer(self, user: str) -> bool:
         return user in self.reviewers
+
+    # ---- key risk indicators --------------------------------------------
+    def kri(self) -> dict:
+        """Counts for the dashboard, worked out from the requests and the audit log. Read only."""
+        today = date.fromisoformat(self.store.now()[:10])
+        rows = self.store.list_requests()
+        inventory = [r for r in rows if r["state"] in ("approved", "conditional")]
+        open_ages = [(today - date.fromisoformat(r["created_at"][:10])).days
+                     for r in rows if r["state"] in OPEN_STATES]
+        soon = add_days(today, REVIEW_SOON_DAYS)
+        due = [date.fromisoformat(r["review_due"]) for r in inventory]
+        return {
+            "total": len(rows),
+            "by_state": {s: sum(r["state"] == s for r in rows)
+                         for s in ("submitted", "assessed", "approved", "conditional", "rejected")},
+            "inventory_by_tier": {t: sum(r["final_tier"] == t for r in inventory)
+                                  for t in ("Low", "Medium", "High")},
+            "open_count": len(open_ages),
+            "open_stale": sum(a > STALE_OPEN_DAYS for a in open_ages),
+            "oldest_open_days": max(open_ages, default=None),
+            "reviews_overdue": sum(d < today for d in due),
+            "reviews_due_soon": sum(today <= d <= soon for d in due),
+            "risk_accepted": sum(bool(r["risk_acceptance"]) for r in inventory),
+            "with_hard_stops": sum(bool(r["hard_stops"]) for r in inventory),
+            "denied_attempts": self.store.count_audit("denied."),
+            **self._record_counts(inventory),
+            "audit_chain_ok": self.store.verify_audit()[0],
+        }
+
+    def _record_counts(self, inventory: list[dict]) -> dict:
+        cards = self.store.cards_by_request()
+        costs = [cards[r["id"]]["annual_cost_usd"] for r in inventory if r["id"] in cards]
+        vendors = [v for v in self.vendors() if v["tools"]]
+        return {
+            "without_card": sum(r["id"] not in cards for r in inventory),
+            "cost_total": sum(c for c in costs if c is not None),
+            "without_cost": len(inventory) - sum(c is not None for c in costs),
+            "vendors_high_no_exit": sum(v["high_no_exit"] for v in vendors),
+            "vendors_concentrated": sum(v["concentration"] for v in vendors),
+            "vendors_contract_stale": sum(v["contract_stale"] for v in vendors),
+        }
+
+    def kri_rows(self) -> list[dict]:
+        """The KRI table: label, value, what it means, and a status of green, amber or red.
+
+        Statuses are a judgment (DECISIONS D13): any overdue review, broken audit chain or
+        STALE_RED_COUNT stale requests is red; stale requests, reviews due soon and denied attempts
+        are amber; everything else is green. Counts with no good or bad direction have status None.
+        """
+        k = self.kri()
+        st, tiers = k["by_state"], k["inventory_by_tier"]
+
+        def level(red: bool, amber: bool) -> str:
+            return "red" if red else "amber" if amber else "green"
+
+        return [
+            {"label": "Requests, all time", "value": k["total"], "status": None,
+             "note": "Every request ever submitted."},
+            {"label": "Open requests", "value": k["open_count"], "status": None,
+             "note": f"Submitted or assessed, no decision yet. Stale means older than {STALE_OPEN_DAYS} days."},
+            {"label": "Stale open requests", "value": k["open_stale"],
+             "status": level(k["open_stale"] >= STALE_RED_COUNT, k["open_stale"] > 0),
+             "note": "People are waiting on a reviewer."},
+            {"label": "Oldest open request (days)", "value": k["oldest_open_days"], "status": None,
+             "note": "Age of the longest wait."},
+            {"label": "Tools in the inventory", "value": st["approved"] + st["conditional"], "status": None,
+             "note": f"Low {tiers['Low']}, Medium {tiers['Medium']}, High {tiers['High']}."},
+            {"label": "Approved with conditions", "value": st["conditional"], "status": None,
+             "note": "Conditions are in each decision note."},
+            {"label": "Reviews overdue", "value": k["reviews_overdue"],
+             "status": level(k["reviews_overdue"] > 0, False), "note": "Review date has passed."},
+            {"label": f"Reviews due in {REVIEW_SOON_DAYS} days", "value": k["reviews_due_soon"],
+             "status": level(False, k["reviews_due_soon"] > 0), "note": "Plan these now."},
+            {"label": "Approved on a written risk acceptance", "value": k["risk_accepted"], "status": None,
+             "note": "A person accepted the risk."},
+            {"label": "Approved with an unmet hard stop", "value": k["with_hard_stops"], "status": None,
+             "note": "Subset of the above, forced to High."},
+            {"label": "Rejected", "value": st["rejected"], "status": None, "note": "Requests turned down."},
+            {"label": "Approved tools without a model card", "value": k["without_card"],
+             "status": level(False, k["without_card"] > 0), "note": "No recorded model, limits, oversight or monitoring."},
+            {"label": "Recorded annual cost of approved tools (USD)", "value": k["cost_total"], "status": None,
+             "note": f"{k['without_cost']} approved tool(s) have no cost recorded, so this is a floor."},
+            {"label": "Vendors with a High tier tool and no exit plan", "value": k["vendors_high_no_exit"],
+             "status": level(k["vendors_high_no_exit"] > 0, False), "note": "No written way to leave or replace them."},
+            {"label": f"Vendors supplying {CONCENTRATION_TOOLS} or more approved tools", "value": k["vendors_concentrated"],
+             "status": level(False, k["vendors_concentrated"] > 0), "note": "Concentration: one outage or change hits many tools."},
+            {"label": "Vendors with no contract review in 12 months", "value": k["vendors_contract_stale"],
+             "status": level(False, k["vendors_contract_stale"] > 0), "note": "Only vendors with an approved tool are counted."},
+            {"label": "Denied attempts in the audit log", "value": k["denied_attempts"],
+             "status": level(False, k["denied_attempts"] > 0),
+             "note": "Someone tried an action the rules forbid."},
+            {"label": "Audit chain", "value": "intact" if k["audit_chain_ok"] else "BROKEN",
+             "status": level(not k["audit_chain_ok"], False),
+             "note": "Each log entry still matches the one before it."},
+        ]
+
+    # ---- model cards and use case records ---------------------------------
+    @staticmethod
+    def _text(form: dict, key: str, label: str, minimum: int = 0, maximum: int = 1000) -> str:
+        value = " ".join(str(form.get(key, "")).split())
+        if len(value) < minimum:
+            raise PolicyError(f"{label} is required" + (f" (at least {minimum} characters)." if minimum > 1 else "."))
+        if len(value) > maximum:
+            raise PolicyError(f"{label} is too long (limit {maximum} characters).")
+        if any(ord(ch) < 32 for ch in value):
+            raise PolicyError(f"{label} contains characters that aren't allowed.")
+        return value
+
+    def _optional_date(self, form: dict, key: str, label: str, allow_future: bool) -> str | None:
+        raw = str(form.get(key, "")).strip()
+        if not raw:
+            return None
+        try:
+            d = date.fromisoformat(raw)
+        except ValueError:
+            raise PolicyError(f"{label} must be a date like 2026-12-15.") from None
+        if not allow_future and d > date.fromisoformat(self.store.now()[:10]):
+            raise PolicyError(f"{label} can't be in the future.")
+        return d.isoformat()
+
+    def clean_card(self, form: dict) -> dict:
+        t = self._text
+        raw_cost = str(form.get("annual_cost_usd", "")).strip().replace(",", "")
+        if raw_cost and (not raw_cost.isdigit() or int(raw_cost) > MAX_COST_USD):
+            raise PolicyError(f"Annual cost must be a whole number of dollars, 0 to {MAX_COST_USD:,}.")
+        return {
+            "model_name": t(form, "model_name", "Model name", 1, 100),
+            "model_version": t(form, "model_version", "Model version (write unknown if the vendor won't say)", 1, 100),
+            "intended_use": t(form, "intended_use", "Intended use", 10),
+            "out_of_scope": t(form, "out_of_scope", "Out of scope uses"),
+            "known_limits": t(form, "known_limits", "Known limits", 10),
+            "human_oversight": t(form, "human_oversight", "Human oversight", 10),
+            "monitoring": t(form, "monitoring", "Monitoring", 10),
+            "expected_benefit": t(form, "expected_benefit", "Expected benefit", 0, 500),
+            "annual_cost_usd": int(raw_cost) if raw_cost else None,
+            "evaluated_on": self._optional_date(form, "evaluated_on", "Last evaluated", False),
+        }
+
+    def save_card(self, user: str, rid: int, form: dict) -> None:
+        """A reviewer records the model card for an approved tool. Not for their own request."""
+        req = self.store.get_request(rid)
+        if req is None:
+            raise PolicyError("Request not found.", 404)
+        if not self.is_reviewer(user):
+            self.store.record_event(user, "denied.not_reviewer", rid, {"attempted": "card"})
+            raise PolicyError("Only reviewers can do that.", 403)
+        if req["requester"] == user:
+            self.store.record_event(user, "denied.own_request", rid, {"attempted": "card"})
+            raise PolicyError("You can't record the model card for your own request.", 403)
+        if req["state"] not in ("approved", "conditional"):
+            raise PolicyError("A model card is for an approved tool. Decide the request first.")
+        self.store.save_card(rid, user, self.clean_card(form))
+
+    # ---- third-party vendors ------------------------------------------------
+    @staticmethod
+    def vendor_key(name: str) -> str:
+        return " ".join(str(name).lower().split())
+
+    def clean_vendor_record(self, form: dict) -> dict:
+        t = self._text
+        return {
+            "exit_plan": t(form, "exit_plan", "Exit plan", 10),
+            "fallback": t(form, "fallback", "Fallback", 0, 500),
+            "subprocessors": t(form, "subprocessors", "Subprocessors and model providers behind it", 0, 1000),
+            "contract_review": self._optional_date(form, "contract_review", "Contract review date", False),
+        }
+
+    def save_vendor_record(self, user: str, vendor: str, form: dict) -> None:
+        if not self.is_reviewer(user):
+            self.store.record_event(user, "denied.not_reviewer", None, {"attempted": "vendor"})
+            raise PolicyError("Only reviewers can do that.", 403)
+        key = self.vendor_key(vendor)
+        names = {self.vendor_key(r["vendor"]): r["vendor"] for r in self.store.list_requests()}
+        if key not in names:
+            raise PolicyError("Unknown vendor.", 404)
+        self.store.save_vendor_record(key, names[key], user, self.clean_vendor_record(form))
+
+    def vendors(self) -> list[dict]:
+        """One entry per vendor, from the requests. Vendors are matched by name ignoring case and spacing,
+        so 'Acme AI' and 'Acme  AI' are one vendor but 'Acme' and 'Acme Inc' are two (see README limits)."""
+        today = date.fromisoformat(self.store.now()[:10])
+        stale_before = add_months(today, -CONTRACT_REVIEW_MONTHS).isoformat()
+        records = self.store.vendor_records()
+        grouped: dict[str, dict] = {}
+        for r in self.store.list_requests():
+            v = grouped.setdefault(self.vendor_key(r["vendor"]), {
+                "key": self.vendor_key(r["vendor"]), "name": r["vendor"], "tools": [], "rejected": 0, "open": 0})
+            if r["state"] in ("approved", "conditional"):
+                v["tools"].append({"id": r["id"], "name": r["tool_name"], "tier": r["final_tier"]})
+            elif r["state"] == "rejected":
+                v["rejected"] += 1
+            else:
+                v["open"] += 1
+        out = []
+        for v in grouped.values():
+            rec = records.get(v["key"])
+            v["record"] = rec
+            v["has_high"] = any(t["tier"] == "High" for t in v["tools"])
+            v["concentration"] = len(v["tools"]) >= CONCENTRATION_TOOLS
+            v["high_no_exit"] = v["has_high"] and rec is None
+            v["contract_stale"] = bool(v["tools"]) and (
+                rec is None or rec["contract_review"] is None or rec["contract_review"] < stale_before)
+            out.append(v)
+        return sorted(out, key=lambda v: (not v["tools"], v["name"].lower()))
 
     # ---- intake ---------------------------------------------------------
     def clean_intake(self, form: dict) -> dict:
@@ -192,4 +406,22 @@ class Workbench:
             due = None if state == "rejected" else add_months(
                 date.fromisoformat(self.store.now()[:10]), risk.REVIEW_MONTHS[final]).isoformat()
             self.store.save_decision(rid, DEMO_REVIEWER, state, note, "", due)
+            if name == "Clearpath Notes":
+                self._seed_demo_records(rid, vendor)
         return True
+
+    def _seed_demo_records(self, rid: int, vendor: str) -> None:
+        """A fictional model card and vendor record for the approved demo tool."""
+        self.store.save_card(rid, DEMO_REVIEWER, {
+            "model_name": "Clearpath summarizer (fictional)", "model_version": "unknown, vendor won't say",
+            "intended_use": "Summaries of internal meetings for the team that held them.",
+            "out_of_scope": "Legal, HR or customer meetings.",
+            "known_limits": "Can miss action items and misattribute who said what. Not checked on accented speech.",
+            "human_oversight": "The meeting owner reads each summary before it is posted.",
+            "monitoring": "Owner samples five summaries a month against the recording.",
+            "expected_benefit": "About 20 minutes saved per meeting (an estimate, not measured).",
+            "annual_cost_usd": 3600, "evaluated_on": None})
+        self.store.save_vendor_record(self.vendor_key(vendor), vendor, DEMO_REVIEWER, {
+            "exit_plan": "Export notes monthly as text and switch to the manual notes template if the vendor fails.",
+            "fallback": "Manual notes template.", "subprocessors": "Not disclosed by the vendor.",
+            "contract_review": None})

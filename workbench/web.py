@@ -8,6 +8,8 @@ for AWS Lambda) or, for local use only, from an environment variable (dev mode).
 from __future__ import annotations
 
 import base64
+import csv
+import io
 import hashlib
 import hmac
 import json
@@ -20,9 +22,9 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import risk
+from . import costpages, risk
 from .gauth import GoogleKeys, TokenError, cognito_keys, verify_cognito_token, verify_id_token
-from .core import ANSWERS, PolicyError, Workbench
+from .core import ANSWERS, REVIEW_SOON_DAYS, STALE_OPEN_DAYS, PolicyError, Workbench
 
 MAX_BODY = 128 * 1024
 # Sign-in names look like name@domain, or live.com#name@domain for some guest accounts.
@@ -56,6 +58,9 @@ button{font:inherit;padding:.5rem 1rem;background:#14213d;color:#fff;border:0;bo
 button.danger{background:#991b1b}
 small,.muted{color:#52606d}
 .overdue{color:#991b1b;font-weight:600}
+td.red,td.out-refuse{background:#fbd5d5;color:#7f1d1d;font-weight:600}
+td.amber,td.out-human{background:#fdf0c4;color:#713f12;font-weight:600}
+td.green,td.out-route{background:#d9f2e3;color:#14532d;font-weight:600}
 """
 
 
@@ -179,6 +184,10 @@ def csrf_token(cfg: Config, pid: str) -> str:
 def layout(title: str, body: str, user: str, reviewer: bool) -> str:
     links = ['<a href="/">Requests</a>', '<a href="/new">New request</a>', '<a href="/inventory">Inventory</a>']
     if reviewer:
+        links.append('<a href="/vendors">Vendors</a>')
+        links.append('<a href="/kri">Key risk indicators</a>')
+        links.append('<a href="/cost">AI cost (sample)</a>')
+        links.append('<a href="/router">Router (sample)</a>')
         links.append('<a href="/audit">Audit log</a>')
     role = "reviewer" if reviewer else "requester"
     return (
@@ -343,6 +352,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.inventory(user)
             if path == "/audit":
                 return self.audit(user)
+            if path == "/vendors":
+                return self.vendors(user, token)
+            if path == "/kri":
+                return self.kri(user)
+            if path == "/kri.csv":
+                return self.kri_csv(user)
+            if path == "/cost":
+                return self.sample_page(user, "AI cost and return (synthetic sample)", costpages.cost_page)
+            if path == "/router":
+                return self.sample_page(user, "Risk-aware router (synthetic sample)", costpages.router_page)
             if path == "/whoami":
                 return self.whoami(user)
             m = re.fullmatch(r"/requests/(\d{1,9})", path)
@@ -352,6 +371,13 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/requests":
                 rid = self.wb.submit(user, self._form)
                 return self.redirect(f"/requests/{rid}")
+            if path == "/vendors":
+                self.wb.save_vendor_record(user, self._form.get("vendor", ""), self._form)
+                return self.redirect("/vendors")
+            m = re.fullmatch(r"/requests/(\d{1,9})/card", path)
+            if m:
+                self.wb.save_card(user, int(m.group(1)), self._form)
+                return self.redirect(f"/requests/{m.group(1)}")
             m = re.fullmatch(r"/requests/(\d{1,9})/(assess|decide)", path)
             if m:
                 rid = int(m.group(1))
@@ -434,7 +460,96 @@ class Handler(BaseHTTPRequestHandler):
                 body += self.decide_form(req, token)
         elif reviewer and open_state:
             body += '<p class="note">You submitted this request, so another reviewer has to assess it.</p>'
+        if req["state"] in ("approved", "conditional"):
+            body += self.card_section(req, token, user)
         self.page(200, f"Request {rid}: {req['tool_name']}", body, user)
+
+    CARD_LABELS = (
+        ("model_name", "Model name"), ("model_version", "Model version"), ("intended_use", "Intended use"),
+        ("out_of_scope", "Out of scope uses"), ("known_limits", "Known limits"),
+        ("human_oversight", "Human oversight"), ("monitoring", "Monitoring"),
+        ("expected_benefit", "Expected benefit"),
+    )
+
+    def card_section(self, req, token: str, user: str) -> str:
+        card = self.wb.store.get_card(req["id"])
+        out = "<h2>Model card and use case record</h2>"
+        if card is None:
+            out += '<p class="muted">No model card recorded yet.</p>'
+        else:
+            cost = "not recorded" if card["annual_cost_usd"] is None else f"${card['annual_cost_usd']:,} a year"
+            rows = [(label, esc(card[key]) or "none") for key, label in self.CARD_LABELS]
+            rows += [("Annual cost", esc(cost)), ("Last evaluated", esc(card["evaluated_on"] or "not recorded")),
+                     ("Recorded by", esc(f"{card['updated_by']} on {card['updated_at'][:10]}"))]
+            out += "<table>" + "".join(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in rows) + "</table>"
+        if self.wb.is_reviewer(user) and req["requester"] != user:
+            out += self.card_form(req, token, card)
+        return out
+
+    def card_form(self, req, token: str, card) -> str:
+        c = card or {}
+
+        def area(key: str, label: str, required: bool, rows: int = 2) -> str:
+            req_attr = " required" if required else ""
+            return (f'<label for="{key}">{label}</label><textarea id="{key}" name="{key}" rows="{rows}" '
+                    f'maxlength="1000"{req_attr}>{esc(c.get(key) or "")}</textarea>')
+
+        def line(key: str, label: str, required: bool, kind: str = "text", hint: str = "") -> str:
+            req_attr = " required" if required else ""
+            value = "" if c.get(key) is None else esc(c.get(key))
+            return (f'<label for="{key}">{label}{hint}</label>'
+                    f'<input id="{key}" type="{kind}" name="{key}" maxlength="100" value="{value}"{req_attr}>')
+
+        return ("<h3>Record or update the model card</h3>"
+                '<p class="muted">Write what the vendor told you and what you checked. Don\'t paste secrets or personal data.</p>'
+                + form_open(f"/requests/{req['id']}/card", token)
+                + line("model_name", "Model name", True) + line("model_version", "Model version", True)
+                + area("intended_use", "Intended use", True) + area("out_of_scope", "Out of scope uses", False)
+                + area("known_limits", "Known limits", True) + area("human_oversight", "Human oversight", True)
+                + area("monitoring", "Monitoring", True) + area("expected_benefit", "Expected benefit", False)
+                + line("annual_cost_usd", "Annual cost in US dollars", False, "text", " (optional, whole dollars)")
+                + line("evaluated_on", "Last evaluated on", False, "text", " (optional, like 2026-12-15)")
+                + '<p><button type="submit">Save model card</button></p></form>')
+
+    def vendors(self, user: str, token: str):
+        if not self.wb.is_reviewer(user):
+            raise PolicyError("Only reviewers can see the vendor view.", 403)
+        out = []
+        for v in self.wb.vendors():
+            flags = []
+            if v["high_no_exit"]:
+                flags.append('<span class="overdue">High tier tool, no exit plan</span>')
+            if v["concentration"]:
+                flags.append(f"{len(v['tools'])} approved tools (concentration)")
+            if v["contract_stale"]:
+                flags.append("contract review missing or older than 12 months")
+            tools = ", ".join(f'<a href="/requests/{t["id"]}">{esc(t["name"])}</a> {tier_badge(t["tier"])}'
+                              for t in v["tools"]) or "none approved"
+            rec = v["record"]
+            shown = ("" if rec is None else
+                     "<table>" + "".join(f"<tr><th>{k}</th><td>{esc(val) or 'none'}</td></tr>" for k, val in (
+                         ("Exit plan", rec["exit_plan"]), ("Fallback", rec["fallback"]),
+                         ("Subprocessors and model providers", rec["subprocessors"]),
+                         ("Contract reviewed", rec["contract_review"] or "not recorded"))) + "</table>")
+            r = rec or {}
+            form = (form_open("/vendors", token)
+                    + f'<input type="hidden" name="vendor" value="{esc(v["name"])}">'
+                    + '<label>Exit plan (how we would leave or replace this vendor)'
+                      f'<textarea name="exit_plan" rows="2" maxlength="1000" required>{esc(r.get("exit_plan", ""))}</textarea></label>'
+                    + '<label>Fallback (optional)'
+                      f'<textarea name="fallback" rows="2" maxlength="500">{esc(r.get("fallback", ""))}</textarea></label>'
+                    + '<label>Subprocessors and model providers behind it (optional)'
+                      f'<textarea name="subprocessors" rows="2" maxlength="1000">{esc(r.get("subprocessors", ""))}</textarea></label>'
+                    + '<label>Contract reviewed on (optional, like 2026-12-15)'
+                      f'<input type="text" name="contract_review" maxlength="10" value="{esc(r.get("contract_review") or "")}"></label>'
+                    + '<p><button type="submit">Save vendor record</button></p></form>')
+            out.append(f"<h2>{esc(v['name'])}</h2><p>Tools: {tools}. Rejected: {v['rejected']}. "
+                       f"Open: {v['open']}.</p>"
+                       + (f"<p><strong>Flags:</strong> {'; '.join(flags)}.</p>" if flags else "")
+                       + shown + form)
+        body = ("<p>Each vendor behind the requests, with a written exit plan and where its tools depend on it. "
+                "Vendors are matched by name ignoring case and spacing.</p>" + ("".join(out) or "<p>No requests yet.</p>"))
+        self.page(200, "Vendors", body, user)
 
     def gaps(self, req) -> str:
         qs = {q.id: q for q in self.wb.questions}
@@ -491,6 +606,48 @@ class Handler(BaseHTTPRequestHandler):
                        f'<td>{tier_badge(r["final_tier"])}</td><td>Approved{cond}</td><td>{due}</td></tr>')
         body = "<p>Approved AI tools and when each must be reviewed again.</p><table><tr><th>Tool</th><th>Tier</th><th>Status</th><th>Next review</th></tr>" + "".join(out) + "</table>"
         self.page(200, "Inventory", body, user)
+
+    def kri(self, user: str):
+        if not self.wb.is_reviewer(user):
+            raise PolicyError("Only reviewers can see the key risk indicators.", 403)
+        rows = self.wb.kri_rows()
+        counts = {s: sum(r["status"] == s for r in rows) for s in ("red", "amber", "green")}
+        out = []
+        for r in rows:
+            label = (r["status"] or "").upper() or "n/a"
+            cls = f' class="{esc(r["status"])}"' if r["status"] in ("red", "amber", "green") else ""
+            if r["value"] is None:
+                shown = "none"
+            elif "(USD)" in r["label"]:
+                shown = esc(f"${r['value']:,}")
+            else:
+                shown = esc(r["value"])
+            out.append(f'<tr><td>{esc(r["label"])}</td><td>{shown}</td><td{cls}>{label}</td>'
+                       f'<td><small>{esc(r["note"])}</small></td></tr>')
+        body = (f"<p><strong>{counts['red']} red, {counts['amber']} amber, {counts['green']} green.</strong> "
+                f"Counts from the requests and the audit log, as of now. Statuses and the thresholds "
+                f"({STALE_OPEN_DAYS} days, {REVIEW_SOON_DAYS} days) are judgment calls, not tested against "
+                f"real reviews. <a href=\"/kri.csv\">Download as CSV</a>.</p>"
+                "<table><tr><th>Indicator</th><th>Now</th><th>Status</th><th>What it means</th></tr>"
+                + "".join(out) + "</table>")
+        self.page(200, "Key risk indicators", body, user)
+
+    def sample_page(self, user: str, title: str, render):
+        if not self.wb.is_reviewer(user):
+            raise PolicyError("Only reviewers can see the cost and router pages.", 403)
+        self.page(200, title, render(), user)
+
+    def kri_csv(self, user: str):
+        if not self.wb.is_reviewer(user):
+            raise PolicyError("Only reviewers can see the key risk indicators.", 403)
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["as_of_utc", "indicator", "value", "status"])
+        now = self.wb.store.now()
+        for r in self.wb.kri_rows():
+            writer.writerow([now, r["label"], r["value"], r["status"] or ""])
+        self.send(200, buf.getvalue(), "text/csv; charset=utf-8",
+                  {"Content-Disposition": 'attachment; filename="key-risk-indicators.csv"'})
 
     def whoami(self, user: str):
         role = "a reviewer" if self.wb.is_reviewer(user) else "not a reviewer"

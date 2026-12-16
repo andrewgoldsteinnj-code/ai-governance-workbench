@@ -252,3 +252,120 @@ def test_whoami_tells_reviewers_apart(srv):
     server, _ = srv
     assert "You are a reviewer" in call(server, "GET", "/whoami", REVIEWER)[1]
     assert "not a reviewer" in call(server, "GET", "/whoami", USER)[1]
+
+
+def test_kri_page_is_reviewers_only_and_escapes(srv):
+    server, handler = srv
+    assert call(server, "GET", "/kri", USER)[0] == 403
+    rid = submit(server)
+    status, html, _ = call(server, "GET", "/kri", REVIEWER)
+    assert status == 200 and "Key risk indicators" in html
+    assert "Audit chain" in html and "intact" in html
+    assert 'href="/kri"' in call(server, "GET", "/", REVIEWER)[1]
+    assert 'href="/kri"' not in call(server, "GET", "/", USER)[1]
+    assert rid == 1
+
+
+def test_kri_page_shows_status_words_and_csv_is_reviewers_only(srv):
+    server, _ = srv
+    submit(server)
+    status, html, _ = call(server, "GET", "/kri", REVIEWER)
+    assert "GREEN" in html and "green." in html and "/kri.csv" in html
+    assert call(server, "GET", "/kri.csv", USER)[0] == 403
+    status, text, headers = call(server, "GET", "/kri.csv", REVIEWER)
+    assert status == 200 and headers["Content-Type"].startswith("text/csv")
+    assert "attachment" in headers["Content-Disposition"]
+    lines = text.splitlines()
+    assert lines[0] == "as_of_utc,indicator,value,status"
+    assert any(line.endswith("Audit chain,intact,green") for line in lines)
+
+
+def test_cost_and_router_pages_are_reviewers_only_and_labelled_as_sample(srv):
+    server, _ = srv
+    for path in ("/cost", "/router"):
+        assert call(server, "GET", path, USER)[0] == 403
+        status, html, _ = call(server, "GET", path, REVIEWER)
+        assert status == 200 and "Synthetic sample" in html and "not your inventory" in html
+        assert f'href="{path}"' in call(server, "GET", "/", REVIEWER)[1]
+        assert f'href="{path}"' not in call(server, "GET", "/", USER)[1]
+        assert call(server, "POST", path, REVIEWER, {})[0] in (403, 404)
+
+
+def test_cost_page_shows_the_sample_numbers_and_router_page_makes_no_call(srv):
+    server, _ = srv
+    _, html, _ = call(server, "GET", "/cost", REVIEWER)
+    assert "Spend with no owner (shadow AI)" in html and "Harborline" in html
+    assert "RED" in html and 'class="red"' in html
+    _, html, _ = call(server, "GET", "/router", REVIEWER)
+    assert "REFUSE" in html and "HUMAN" in html and "ROUTE" in html
+    assert "No model is called" in html and "HUMAN and REFUSE rows made no call" in html
+
+
+def test_kri_page_shows_cost_as_dollars_and_colours_statuses(srv):
+    server, _ = srv
+    submit(server)
+    _, html, _ = call(server, "GET", "/kri", REVIEWER)
+    assert 'class="green">GREEN' in html
+    assert "<td>$0</td>" in html.split("Recorded annual cost")[1][:200]
+
+
+CARD_FORM = {"model_name": "Notes model", "model_version": "2026-11", "intended_use": "Summaries of team meetings.",
+             "out_of_scope": "", "known_limits": "Misses action items sometimes.",
+             "human_oversight": "Owner reads every summary.", "monitoring": "Monthly sample of five summaries.",
+             "expected_benefit": "", "annual_cost_usd": "3600", "evaluated_on": ""}
+
+
+def approved(server, handler, **changes):
+    rid = submit(server, USER, **changes)
+    assert call(server, "POST", f"/requests/{rid}/assess", REVIEWER,
+                {**answers(handler), "csrf": token_for(server, REVIEWER)})[0] == 303
+    body = {"decision": "approve", "note": "All answers checked.", "csrf": token_for(server, REVIEWER)}
+    assert call(server, "POST", f"/requests/{rid}/decide", REVIEWER, body)[0] == 303
+    return rid
+
+
+def test_model_card_form_save_and_escape(srv):
+    server, handler = srv
+    rid = approved(server, handler)
+    _, page, _ = call(server, "GET", f"/requests/{rid}", REVIEWER2)
+    assert "No model card recorded yet" in page and 'action="/requests/%d/card"' % rid in page
+    _, owner_page, _ = call(server, "GET", f"/requests/{rid}", USER)
+    assert "No model card recorded yet" in owner_page and "/card" not in owner_page
+    body = {**CARD_FORM, "known_limits": "<script>alert(1)</script> and more text", "csrf": token_for(server, REVIEWER2)}
+    assert call(server, "POST", f"/requests/{rid}/card", REVIEWER2, body)[0] == 303
+    _, page, _ = call(server, "GET", f"/requests/{rid}", USER)
+    assert "&lt;script&gt;" in page and "<script>alert" not in page and "$3,600 a year" in page
+
+
+def test_model_card_needs_csrf_a_reviewer_and_an_approved_tool(srv):
+    server, handler = srv
+    rid = approved(server, handler)
+    assert call(server, "POST", f"/requests/{rid}/card", REVIEWER2, CARD_FORM)[0] == 403
+    body = {**CARD_FORM, "csrf": token_for(server, USER)}
+    assert call(server, "POST", f"/requests/{rid}/card", USER, body)[0] == 403
+    open_rid = submit(server, USER)
+    body = {**CARD_FORM, "csrf": token_for(server, REVIEWER2)}
+    assert call(server, "POST", f"/requests/{open_rid}/card", REVIEWER2, body)[0] == 400
+    assert handler.wb.store.get_card(rid) is None
+
+
+def test_vendor_page_is_reviewers_only_and_saves_a_record(srv):
+    server, handler = srv
+    approved(server, handler, vendor="Acme <b>Inc</b>")
+    assert call(server, "GET", "/vendors", USER)[0] == 403
+    status, page, _ = call(server, "GET", "/vendors", REVIEWER)
+    assert status == 200 and "Acme &lt;b&gt;Inc&lt;/b&gt;" in page and "<b>Inc" not in page
+    body = {"vendor": "Acme <b>Inc</b>", "exit_plan": "Export monthly, then use the manual template.",
+            "fallback": "", "subprocessors": "", "contract_review": "2026-06-30", "csrf": token_for(server, REVIEWER)}
+    assert call(server, "POST", "/vendors", REVIEWER, body)[0] == 303
+    _, page, _ = call(server, "GET", "/vendors", REVIEWER)
+    assert "Export monthly" in page and "2026-06-30" in page
+    denied = {**body, "csrf": token_for(server, USER)}
+    assert call(server, "POST", "/vendors", USER, denied)[0] == 403
+    assert call(server, "POST", "/vendors", REVIEWER, {**body, "vendor": "Nobody"})[0] in (400, 404)
+
+
+def test_nav_links_for_reviewers_only(srv):
+    server, _ = srv
+    assert 'href="/vendors"' in call(server, "GET", "/", REVIEWER)[1]
+    assert 'href="/vendors"' not in call(server, "GET", "/", USER)[1]

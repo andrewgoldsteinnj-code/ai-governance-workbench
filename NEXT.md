@@ -20,7 +20,11 @@
 - Entra groups for reviewers instead of a list of names.
 - Email or Teams message to the requester when a decision is made.
 - Reminders when a review date is close.
-- Model card and AI use case records (the AI governance plan's intake fields).
+- KRI trends over time (needs stored daily snapshots), and an export of the KRI table.
+- Re-record the demo with the model card, vendor and KRI pages.
+- Track actual spend (a monthly cost entry per tool) and compare it with the recorded benefit.
+- Link vendors that share a model provider so shared dependence shows up as concentration.
+- Model card review dates: remind when a card is older than the tool's review interval.
 - Map each tier to the NIST AI RMF and ISO/IEC 42001 controls the program should apply.
 - Pull the questionnaire in from ai-vendor-risk with a script instead of copying by hand.
 - Demo: record a shorter 30 second cut for LinkedIn.
@@ -30,3 +34,8 @@
 - AWS: durable storage (DynamoDB on demand, or S3 for the SQLite file with a single writer). Ask first if it costs money.
 - AWS: CloudFront and AWS WAF in front of the function URL for rate limits. Costs money, so ask first.
 - AWS: a deploy-on-merge pipeline like Cloud Build's, with GitHub OIDC and a role that may only update this function's code.
+- Cost and routing: read one real billing export shape (cloud provider CSV) and map its tags to request ids.
+- Cost and routing: replace the catalog's made-up quality scores with results from ai-eval-harness, and record the score's date and suite next to each.
+- Cost and routing: wire the report into the web app as a reviewers-only page, after the KRI page pull request settles.
+- Cost and routing: reconcile the router's estimated cost with the real bill, and save the decision log outside the process.
+- Cost and routing: a month over month trend for the KRIs once there are two months of data.
