@@ -9,3 +9,6 @@ __pycache__/
 *.zip
 demo/build/audio/
 demo/build/timeline.json
+
+# stray pip downloads
+*.whl
