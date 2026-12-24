@@ -39,7 +39,7 @@ Running the script again only uploads new code.
 Open the URL the script prints. Sign in with your email and the temporary password from Cognito's email, then set a new password. `/auth/logout` signs you out of the app and of Cognito.
 
 ## Simulated run with moto (Dec 7)
-At Andrew's request Claude ran the script against [moto](https://moto.readthedocs.io/), a free local AWS simulator, in a throwaway environment. moto is **not** a dependency of this repo. `tests/test_aws_moto.py` repeats the token part and is skipped unless moto is installed.
+The script was run against [moto](https://moto.readthedocs.io/), a free local AWS simulator, in a throwaway environment. moto is **not** a dependency of this repo. `tests/test_aws_moto.py` repeats the token part and is skipped unless moto is installed.
 
 What it showed:
 - Every AWS CLI command in the script ran in order: role, user pool (Lite, admin-only sign-up), domain, function (Python 3.13, arm64, 256 MB), URL (auth type NONE), both invoke permissions, app client (code flow, no secret, the right callback), settings, one reserved copy and three users. Running it again only uploaded code.
