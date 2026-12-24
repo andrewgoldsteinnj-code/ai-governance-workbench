@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>AI Governance Workbench: try it</title>
+<meta name="description" content="Approve a fictional AI tool request in your browser: intake, vendor questionnaire, decision, inventory and a tamper-evident audit log. Nothing is stored or sent.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>AI Governance Workbench: try it</h1>
+  <p class="lede">Play every role in the approval process for a fictional AI tool. Ask for a tool, score the vendor, decide, and read the audit log. Try the things the rules refuse, such as approving your own request, and watch them land in the log. It all runs in this page, holds nothing after you close it, and sends nothing anywhere.</p>
+
+  <div class="bar">
+    <label for="who">You are</label>
+    <select id="who"></select>
+    <button type="button" id="reset">Start over</button>
+  </div>
+  <p class="meta" id="role-note"></p>
+  <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+
+  <section aria-labelledby="new-h">
+    <h2 id="new-h">1. Ask for a tool</h2>
+    <form id="intake" autocomplete="off">
+      <label for="f-tool">Tool name</label><input id="f-tool" value="Notewise">
+      <label for="f-vendor">Vendor</label><input id="f-vendor" value="Notewise Labs (fictional)">
+      <label for="f-use">What will it be used for</label><textarea id="f-use" rows="2">Transcribes and summarizes sales calls for the account team.</textarea>
+      <fieldset><legend>What data will it see</legend><div id="f-data"></div></fieldset>
+      <label for="f-autonomy">What can it do</label><select id="f-autonomy"></select>
+      <label for="f-scope">Who will use it</label><select id="f-scope"></select>
+      <p><button type="submit">Submit request</button></p>
+    </form>
+  </section>
+
+  <section aria-labelledby="req-h">
+    <h2 id="req-h">2. Requests</h2>
+    <p class="meta">Requesters see their own requests. Reviewers see all of them.</p>
+    <div id="requests"></div>
+    <div id="detail"></div>
+  </section>
+
+  <section aria-labelledby="inv-h">
+    <h2 id="inv-h">3. Inventory</h2>
+    <div id="inventory"></div>
+  </section>
+
+  <section aria-labelledby="audit-h">
+    <h2 id="audit-h">4. Audit log</h2>
+    <p class="meta">Each entry holds the SHA-256 hash of the one before it. Edit or remove an entry and the chain breaks.</p>
+    <p id="chain" class="chain" aria-live="polite"></p>
+    <p>
+      <button type="button" id="t-edit">Edit an entry's actor</button>
+      <button type="button" id="t-remove">Remove an entry from the middle</button>
+    </p>
+    <div id="audit"></div>
+  </section>
+
+  <footer>
+    <p>Every person, vendor and tool here is fictional. This page runs a JavaScript copy of the app's rules (tiers, the 34-question scorer, who may do what, the hash chain), not the web app itself. It leaves out key risk indicators, model cards, vendor records, the cost pages and the Bedrock gateway. Real sign-in, storage and the cloud deployments are not here.</p>
+    <p>The audit chain shows edits and removals in the middle. It can't stop someone who can rewrite the whole log, which the project README says too. Tier rules, weights and review intervals are one practitioner's judgment, not tested against real reviews. Built with Claude Code and reviewed by Andrew Goldstein. <a href="https://github.com/andrewgoldsteinnj-code/ai-governance-workbench">Code on GitHub</a>.</p>
+  </footer>
+</main>
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
