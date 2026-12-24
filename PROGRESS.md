@@ -94,3 +94,6 @@
 
 ## 2026-12-16: in-browser lab
 - Added `web/` (page, JS copy of the core rules, generated data), `scripts/make_web_data.py` and `tests/test_web_parity.py`. Parity holds on about 4,700 checks across about 255 sessions. Nothing in `workbench/` changed. See D18.
+
+## 2026-12-16: portfolio wording cleanup
+- Reworded README and docs for public reading (no account, billing or college detail); corrected the Bedrock status line.
