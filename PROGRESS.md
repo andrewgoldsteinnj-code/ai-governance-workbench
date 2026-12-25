@@ -97,3 +97,6 @@
 
 ## 2026-12-16: portfolio wording cleanup
 - Reworded README and docs for public reading (no account, billing or college detail); corrected the Bedrock status line.
+
+## 2026-12-25: first-week kit
+- Added `firstweek/` (intake form, tiering sheet, vendor triage, control and evidence checklist, one-page risk memo with a fictional example) and `tests/test_firstweek.py`. Docs only: nothing in `workbench/` changed, `web/` unchanged, the Docker image is unchanged. The tiering matrix and the vendor triage text are tested against `workbench/risk.py` and `workbench/data/questions.csv`. See D19.
