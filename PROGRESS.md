@@ -100,3 +100,6 @@
 
 ## 2026-12-25: first-week kit
 - Added `firstweek/` (intake form, tiering sheet, vendor triage, control and evidence checklist, one-page risk memo with a fictional example) and `tests/test_firstweek.py`. Docs only: nothing in `workbench/` changed, `web/` unchanged, the Docker image is unchanged. The tiering matrix and the vendor triage text are tested against `workbench/risk.py` and `workbench/data/questions.csv`. See D19.
+
+## 2026-12-25: routine templates and Friday scan
+- Added `firstweek/routine-templates.md` (ten templates) and `firstweek/friday-scan.md` (method, source list, issue 1), linked from the kit README, with two tests. Docs only. See D20.
