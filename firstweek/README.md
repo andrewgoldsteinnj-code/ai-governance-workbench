@@ -1,6 +1,6 @@
 # First-week kit for an AI risk role
 
-Five one-page tools for the first week of a job that reviews AI use cases: intake form, risk tiering sheet, control and evidence checklist, vendor triage questions, and a one-page risk memo. They are plain Markdown so they can be copied into whatever a team already uses.
+Five one-page tools for the first week of a job that reviews AI use cases: intake form, risk tiering sheet, control and evidence checklist, vendor triage questions, and a one-page risk memo. Two more pages cover the routine work after that: [routine templates](routine-templates.md) and a weekly [Friday scan](friday-scan.md). They are plain Markdown so they can be copied into whatever a team already uses.
 
 Built with Claude Code, reviewed by Andrew Goldstein.
 
@@ -13,6 +13,10 @@ Assumption: written with an AI risk role at a large lender in mind, but nothing 
 3. [Vendor triage](vendor-triage.md): twelve questions to send a vendor before the full 34-question questionnaire. Includes every hard stop.
 4. [Control and evidence checklist](control-checklist.md): what the tier requires, what proof to ask for, and who owns each item.
 5. [Risk memo](risk-memo.md): one page for the decision maker, with one recommendation and four options. A filled-in fictional example is included.
+
+## After the first week
+- [Routine templates](routine-templates.md): ten drafts for triage replies, "can I use this tool?", chasing evidence, the risk log, the weekly note, the team check-in, indicators, access and vendor reviews, and the committee update. Edit and send them yourself.
+- [Friday scan](friday-scan.md): what changed in AI law and risk, does it touch us, who needs to know. Issue 1 was written from secondary sources only.
 
 ## What these are not
 - They are not any company's policy. A real team has its own framework, and these should be mapped to it, not used instead of it.
