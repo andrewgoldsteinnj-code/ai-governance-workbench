@@ -1,9 +1,8 @@
 # Next
 
 - Check the roles of the default compute account the service runs as, and give the service its own account with only what it needs (D10 makes this matter more).
-- Add a secret scan and dependency scan step to `cloudbuild.yaml`, so Google checks them too.
 - Once GitHub Actions billing works, switch deploys to Actions with Workload Identity Federation (no stored secret), and retire the Cloud Build GitHub connection.
-- Pin the base images in `Dockerfile` and `cloudbuild.yaml` by digest.
+- Keep the pinned image digests current (Dependabot reads the `Dockerfile` only).
 - Optional: a read-only Cloud Run MCP connector (`run.readonly` scope) so Claude can check service status without a deploy right.
 - Make `deploy/gcp-cloudrun.sh` grant `roles/run.builder` to the compute account (it was granted by hand on the first run) or check for it first.
 - Try a deploy as `workbench-deployer` through impersonation, and trim its roles to what is really needed.
