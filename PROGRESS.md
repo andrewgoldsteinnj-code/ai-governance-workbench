@@ -106,3 +106,6 @@
 
 ## 2026-12-25: routine templates and Friday scan
 - Added `firstweek/routine-templates.md` (ten templates) and `firstweek/friday-scan.md` (method, source list, issue 1), linked from the kit README, with two tests. Docs only. See D20.
+
+## 2026-12-29: risk acceptance register
+- Added `exceptions` table, `Workbench.accept_risk`, `renew_exception`, `close_exception`, `exceptions()`, the reviewer-only `/exceptions` page, a nav link and four KRI rows. Tests in `tests/test_exceptions.py`, written first. DECISIONS D21. `web/` and the Docker image's file list are unchanged, but `workbench/` changed, so a merge to main deploys. No demo seed data yet.

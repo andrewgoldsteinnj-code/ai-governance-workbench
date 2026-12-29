@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from . import costpages, risk
 from .gauth import GoogleKeys, TokenError, cognito_keys, verify_cognito_token, verify_id_token
-from .core import ANSWERS, REVIEW_SOON_DAYS, STALE_OPEN_DAYS, PolicyError, Workbench
+from .core import ANSWERS, MAX_EXCEPTION_DAYS, REVIEW_SOON_DAYS, STALE_OPEN_DAYS, PolicyError, Workbench
 
 MAX_BODY = 128 * 1024
 # Sign-in names look like name@domain, or live.com#name@domain for some guest accounts.
@@ -185,6 +185,7 @@ def layout(title: str, body: str, user: str, reviewer: bool) -> str:
     links = ['<a href="/">Requests</a>', '<a href="/new">New request</a>', '<a href="/inventory">Inventory</a>']
     if reviewer:
         links.append('<a href="/vendors">Vendors</a>')
+        links.append('<a href="/exceptions">Risk acceptances</a>')
         links.append('<a href="/kri">Key risk indicators</a>')
         links.append('<a href="/cost">AI cost (sample)</a>')
         links.append('<a href="/router">Router (sample)</a>')
@@ -354,6 +355,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.audit(user)
             if path == "/vendors":
                 return self.vendors(user, token)
+            if path == "/exceptions":
+                return self.exceptions(user, token)
             if path == "/kri":
                 return self.kri(user)
             if path == "/kri.csv":
@@ -374,6 +377,17 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/vendors":
                 self.wb.save_vendor_record(user, self._form.get("vendor", ""), self._form)
                 return self.redirect("/vendors")
+            if path == "/exceptions":
+                self.wb.accept_risk(user, self._form)
+                return self.redirect("/exceptions")
+            m = re.fullmatch(r"/exceptions/(\d{1,9})/(renew|close)", path)
+            if m:
+                eid = int(m.group(1))
+                if m.group(2) == "renew":
+                    self.wb.renew_exception(user, eid, self._form)
+                else:
+                    self.wb.close_exception(user, eid, self._form)
+                return self.redirect("/exceptions")
             m = re.fullmatch(r"/requests/(\d{1,9})/card", path)
             if m:
                 self.wb.save_card(user, int(m.group(1)), self._form)
@@ -550,6 +564,55 @@ class Handler(BaseHTTPRequestHandler):
         body = ("<p>Each vendor behind the requests, with a written exit plan and where its tools depend on it. "
                 "Vendors are matched by name ignoring case and spacing.</p>" + ("".join(out) or "<p>No requests yet.</p>"))
         self.page(200, "Vendors", body, user)
+
+    def exceptions(self, user: str, token: str):
+        if not self.wb.is_reviewer(user):
+            raise PolicyError("Only reviewers can see the risk acceptances.", 403)
+        rows = []
+        for e in self.wb.exceptions():
+            status = e["status"]
+            cls = {"reopened": "red", "expiring": "amber", "in force": "green"}.get(status, "")
+            tool = (f'<a href="/requests/{e["request_id"]}">{esc(e["tool_name"])}</a>'
+                    if e["request_id"] else "no linked tool")
+            if status == "closed":
+                shown_date = f'closed {esc(e["closed_at"][:10])} by {esc(e["closed_by"])}: {esc(e["close_note"])}'
+                actions = ""
+            else:
+                left = e["days_left"]
+                shown_date = (f'{esc(e["expires_on"])} ({left} days left)' if left >= 0
+                              else f'{esc(e["expires_on"])} (passed {-left} days ago)')
+                actions = (
+                    "<details><summary>Renew</summary>" + form_open(f"/exceptions/{e['id']}/renew", token)
+                    + '<label>New expiry date (like 2027-03-01)<input type="text" name="expires_on" maxlength="10" required></label>'
+                      '<label>Why it is still needed and what was checked<textarea name="reason" rows="2" maxlength="500" required></textarea></label>'
+                      '<p><button type="submit">Renew</button></p></form></details>'
+                    "<details><summary>Close</summary>" + form_open(f"/exceptions/{e['id']}/close", token)
+                    + '<label>Why the risk is gone or no longer accepted'
+                      '<textarea name="reason" rows="2" maxlength="500" required></textarea></label>'
+                      '<p><button type="submit">Close</button></p></form></details>')
+            rows.append(
+                f'<tr><td class="{cls}">{esc(status.upper())}</td><td><strong>{esc(e["title"])}</strong><br>'
+                f'<small>{esc(e["risk"])}</small></td><td>{tool}</td><td>{esc(e["owner"])}</td>'
+                f'<td>{esc(e["approver"])}</td><td><small>{esc(e["compensating_control"])}</small></td>'
+                f'<td>{shown_date}</td><td>{e["renewals"]}</td><td>{actions}</td></tr>')
+        new = (form_open("/exceptions", token)
+               + '<label>Title<input type="text" name="title" maxlength="100" required></label>'
+                 '<label>The risk being accepted<textarea name="risk" rows="3" maxlength="1000" required></textarea></label>'
+                 '<label>Owner (the business person who carries the risk)<input type="text" name="owner" maxlength="100" required></label>'
+                 '<label>Compensating control (what limits or watches the risk meanwhile)'
+                 '<textarea name="compensating_control" rows="3" maxlength="1000" required></textarea></label>'
+                 f'<label>Expiry date (like 2027-03-01, at most {MAX_EXCEPTION_DAYS} days from today)'
+                 '<input type="text" name="expires_on" maxlength="10" required></label>'
+                 '<label>Linked request number (optional, an approved tool)<input type="text" name="request_id" maxlength="9"></label>'
+                 "<p>You are recorded as the approver. The owner can't be you.</p>"
+                 '<p><button type="submit">Record acceptance</button></p></form>')
+        body = ("<p>A risk someone has accepted in writing, with an owner, an approver, a compensating control and a date it ends. "
+                "After the date it shows as REOPENED until a reviewer renews or closes it. Nothing here sends a reminder.</p>"
+                "<table><tr><th>Status</th><th>Risk</th><th>Tool</th><th>Owner</th><th>Accepted by</th>"
+                "<th>Compensating control</th><th>Ends</th><th>Renewals</th><th></th></tr>"
+                + "".join(rows) + "</table>" + ("" if rows else "<p>No risk acceptances yet.</p>")
+                + "<h2>Record a risk acceptance</h2>" + new)
+        self.page(200, "Risk acceptances", body, user)
 
     def gaps(self, req) -> str:
         qs = {q.id: q for q in self.wb.questions}
