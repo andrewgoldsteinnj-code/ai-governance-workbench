@@ -2,11 +2,11 @@
 
 Built with Claude Code, reviewed by Andrew Goldstein.
 
-A small gateway that sits between a mortgage servicer's staff and an Amazon Bedrock model. Staff paste a borrower's hardship message and get a draft reply. The point is the controls around the model call, and the way each one links to the inventory, router and cost tracker already in this repo.
+A small gateway that sits between a mortgage lender's staff and an Amazon Bedrock model. Staff paste a borrower's hardship message and get a draft reply. The point is the controls around the model call, and the way each one links to the inventory, router and cost tracker already in this repo.
 
 **Status: mock only.** Every run that produced output used `MockBedrock`, a scripted stand-in. One live attempt on Dec 16 was refused by AWS before any model ran, so no money was spent. The infrastructure file was not applied. Whether a real model writes good letters, and whether a real Guardrail catches real attacks, is untested.
 
-**About real firms:** this is an example of the kind of controls a regulated mortgage servicer might want, built from public AWS documentation and my own judgment. I did not verify what any specific company does or requires.
+**About real firms:** this is an example of the kind of controls a regulated mortgage lender might want, built from public AWS documentation and my own judgment. I did not verify what any specific company does or requires.
 
 ```
 python -m workbench.bedrock_demo        # prints the scripted run
