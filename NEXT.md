@@ -45,4 +45,5 @@
 - Bedrock: demo video and github.io entry in the style of the other demo folders (poster, shots, steps, narration, captions).
 - Bedrock: if Andrew's student LocalStack plan includes Bedrock, run `scripts/bedrock_smoke.py` against it on his machine as a free dry run of the real client code. It will not test Guardrails.
 - Bedrock: replace the cue-based name masking with a trained PII detector, and measure miss rates on a labelled set of made-up borrower messages.
-
+- Risk acceptances: seed one fictional example in the demo data, add the register to the browser lab with a parity test, and a CSV export as evidence.
+- Risk acceptances: write an audit row when an acceptance is first seen expired, and send a reminder before it ends (needs a scheduler).

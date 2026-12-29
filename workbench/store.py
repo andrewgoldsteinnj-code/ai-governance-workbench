@@ -69,6 +69,24 @@ CREATE TABLE IF NOT EXISTS vendor_records (
   updated_by TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS exceptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  request_id INTEGER,
+  title TEXT NOT NULL,
+  risk TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  approver TEXT NOT NULL,
+  compensating_control TEXT NOT NULL,
+  expires_on TEXT NOT NULL,
+  status TEXT NOT NULL,
+  renewals INTEGER NOT NULL DEFAULT 0,
+  renewal_reason TEXT,
+  updated_at TEXT NOT NULL,
+  closed_by TEXT,
+  closed_at TEXT,
+  close_note TEXT
+);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts TEXT NOT NULL,
@@ -271,6 +289,49 @@ class Store:
         with self._read() as c:
             rows = c.execute("SELECT * FROM vendor_records").fetchall()
         return {r["vendor_key"]: dict(r) for r in rows}
+
+    # ---- risk acceptances (exceptions) ---------------------------------
+    def create_exception(self, approver: str, e: dict) -> int:
+        with self._tx() as c:
+            now = self.now()
+            cur = c.execute(
+                "INSERT INTO exceptions (created_at, request_id, title, risk, owner, approver,"
+                " compensating_control, expires_on, status, updated_at) VALUES (?,?,?,?,?,?,?,?,'open',?)",
+                (now, e["request_id"], e["title"], e["risk"], e["owner"], approver,
+                 e["compensating_control"], e["expires_on"], now),
+            )
+            eid = cur.lastrowid
+            # The audit line has ids, the owner and dates only. The free text stays in the table.
+            self._audit(c, approver, "exception.accepted", eid,
+                        {"request_id": e["request_id"], "owner": e["owner"], "expires_on": e["expires_on"]})
+            return eid
+
+    def get_exception(self, eid: int) -> dict | None:
+        with self._read() as c:
+            row = c.execute("SELECT * FROM exceptions WHERE id = ?", (eid,)).fetchone()
+        return dict(row) if row else None
+
+    def list_exceptions(self) -> list[dict]:
+        with self._read() as c:
+            rows = c.execute("SELECT * FROM exceptions ORDER BY expires_on, id").fetchall()
+        return [dict(r) for r in rows]
+
+    def renew_exception(self, eid: int, approver: str, expires_on: str, reason: str) -> None:
+        with self._tx() as c:
+            old = c.execute("SELECT expires_on, approver FROM exceptions WHERE id = ?", (eid,)).fetchone()
+            c.execute(
+                "UPDATE exceptions SET expires_on=?, approver=?, renewals=renewals+1, renewal_reason=?,"
+                " updated_at=? WHERE id=?", (expires_on, approver, reason, self.now(), eid))
+            self._audit(c, approver, "exception.renewed", eid,
+                        {"from_expiry": old["expires_on"], "to_expiry": expires_on,
+                         "previous_approver": old["approver"]})
+
+    def close_exception(self, eid: int, user: str, note: str) -> None:
+        with self._tx() as c:
+            now = self.now()
+            c.execute("UPDATE exceptions SET status='closed', closed_by=?, closed_at=?, close_note=?,"
+                      " updated_at=? WHERE id=?", (user, now, note, now, eid))
+            self._audit(c, user, "exception.closed", eid, {})
 
     # ---- audit ----------------------------------------------------------
     def count_audit(self, action_prefix: str) -> int:

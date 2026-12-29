@@ -100,3 +100,6 @@
 
 ## 2026-12-25: first-week kit
 - Added `firstweek/` (intake form, tiering sheet, vendor triage, control and evidence checklist, one-page risk memo with a fictional example) and `tests/test_firstweek.py`. Docs only: nothing in `workbench/` changed, `web/` unchanged, the Docker image is unchanged. The tiering matrix and the vendor triage text are tested against `workbench/risk.py` and `workbench/data/questions.csv`. See D19.
+
+## 2026-12-29: risk acceptance register
+- Added `exceptions` table, `Workbench.accept_risk`, `renew_exception`, `close_exception`, `exceptions()`, the reviewer-only `/exceptions` page, a nav link and four KRI rows. Tests in `tests/test_exceptions.py`, written first. DECISIONS D21. `web/` and the Docker image's file list are unchanged, but `workbench/` changed, so a merge to main deploys. No demo seed data yet.

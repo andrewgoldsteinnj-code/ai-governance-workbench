@@ -24,6 +24,9 @@ REVIEW_SOON_DAYS = 30  # a review due within this many days counts as due soon
 CONCENTRATION_TOOLS = 3     # a vendor supplying this many approved tools counts as a concentration (D14)
 CONTRACT_REVIEW_MONTHS = 12  # a vendor contract review older than this is stale
 MAX_COST_USD = 100_000_000
+MAX_EXCEPTION_DAYS = 180    # a risk acceptance can run at most this long before someone must accept it again (D20)
+EXCEPTION_SOON_DAYS = 30    # an acceptance ending within this many days counts as expiring
+REPEAT_RENEWALS = 2         # an acceptance renewed this many times is flagged: it may be a permanent exception
 DEMO_REQUESTER = "demo.requester@example.test"
 DEMO_REVIEWER = "demo.reviewer@example.test"
 
@@ -84,6 +87,7 @@ class Workbench:
             "with_hard_stops": sum(bool(r["hard_stops"]) for r in inventory),
             "denied_attempts": self.store.count_audit("denied."),
             **self._record_counts(inventory),
+            **self._exception_counts(),
             "audit_chain_ok": self.store.verify_audit()[0],
         }
 
@@ -98,6 +102,15 @@ class Workbench:
             "vendors_high_no_exit": sum(v["high_no_exit"] for v in vendors),
             "vendors_concentrated": sum(v["concentration"] for v in vendors),
             "vendors_contract_stale": sum(v["contract_stale"] for v in vendors),
+        }
+
+    def _exception_counts(self) -> dict:
+        rows = self.exceptions()
+        return {
+            "exceptions_open": sum(e["status"] in ("in force", "expiring") for e in rows),
+            "exceptions_expiring": sum(e["status"] == "expiring" for e in rows),
+            "exceptions_reopened": sum(e["status"] == "reopened" for e in rows),
+            "exceptions_repeat": sum(e["status"] != "closed" and e["renewals"] >= REPEAT_RENEWALS for e in rows),
         }
 
     def kri_rows(self) -> list[dict]:
@@ -146,6 +159,16 @@ class Workbench:
              "status": level(False, k["vendors_concentrated"] > 0), "note": "Concentration: one outage or change hits many tools."},
             {"label": "Vendors with no contract review in 12 months", "value": k["vendors_contract_stale"],
              "status": level(False, k["vendors_contract_stale"] > 0), "note": "Only vendors with an approved tool are counted."},
+            {"label": "Risk acceptances in force", "value": k["exceptions_open"], "status": None,
+             "note": "Written acceptances with an owner, an approver, a compensating control and an expiry date."},
+            {"label": f"Risk acceptances expiring in {EXCEPTION_SOON_DAYS} days", "value": k["exceptions_expiring"],
+             "status": level(False, k["exceptions_expiring"] > 0), "note": "Renew or close these before the date."},
+            {"label": "Risk acceptances expired and not renewed", "value": k["exceptions_reopened"],
+             "status": level(k["exceptions_reopened"] > 0, False),
+             "note": "The date has passed, so the risk is open again until someone renews or closes it."},
+            {"label": f"Risk acceptances renewed {REPEAT_RENEWALS} or more times", "value": k["exceptions_repeat"],
+             "status": level(False, k["exceptions_repeat"] > 0),
+             "note": "Repeated renewal can turn a temporary exception into a permanent one."},
             {"label": "Denied attempts in the audit log", "value": k["denied_attempts"],
              "status": level(False, k["denied_attempts"] > 0),
              "note": "Someone tried an action the rules forbid."},
@@ -153,6 +176,104 @@ class Workbench:
              "status": level(not k["audit_chain_ok"], False),
              "note": "Each log entry still matches the one before it."},
         ]
+
+    # ---- risk acceptances (exceptions) ------------------------------------
+    def _future_date(self, raw, label: str) -> str:
+        today = date.fromisoformat(self.store.now()[:10])
+        try:
+            d = date.fromisoformat(str(raw).strip())
+        except ValueError:
+            raise PolicyError(f"{label} must be a date like 2027-03-01.") from None
+        if d <= today:
+            raise PolicyError(f"{label} must be after today.")
+        if d > add_days(today, MAX_EXCEPTION_DAYS):
+            raise PolicyError(f"{label} can be at most {MAX_EXCEPTION_DAYS} days from today. Renew it later if it is still needed.")
+        return d.isoformat()
+
+    def _require_reviewer_for_exception(self, user: str, eid: int | None, action: str) -> dict | None:
+        if not self.is_reviewer(user):  # checked first, so a requester can't probe which ids exist
+            self.store.record_event(user, "denied.not_reviewer", None, {"attempted": action})
+            raise PolicyError("Only reviewers can do that.", 403)
+        if eid is None:
+            return None
+        row = self.store.get_exception(eid)
+        if row is None:
+            raise PolicyError("Risk acceptance not found.", 404)
+        return row
+
+    def _not_the_owner(self, user: str, owner: str, action: str) -> None:
+        if owner.lower() == user:
+            self.store.record_event(user, "denied.own_acceptance", None, {"attempted": action})
+            raise PolicyError("The owner of the risk can't also be the person who accepts it.", 403)
+
+    def exception_status(self, e: dict) -> str:
+        """in force, expiring (within EXCEPTION_SOON_DAYS), reopened (past its date) or closed.
+
+        Worked out from the date each time it is read. Nothing writes at the moment of expiry."""
+        if e["status"] == "closed":
+            return "closed"
+        today = date.fromisoformat(self.store.now()[:10])
+        end = date.fromisoformat(e["expires_on"])
+        if end < today:
+            return "reopened"
+        return "expiring" if end <= add_days(today, EXCEPTION_SOON_DAYS) else "in force"
+
+    def exceptions(self) -> list[dict]:
+        today = date.fromisoformat(self.store.now()[:10])
+        names = {r["id"]: r["tool_name"] for r in self.store.list_requests()}
+        out = []
+        for e in self.store.list_exceptions():
+            out.append({**e, "status": self.exception_status(e),
+                        "days_left": (date.fromisoformat(e["expires_on"]) - today).days,
+                        "tool_name": names.get(e["request_id"])})
+        order = {"reopened": 0, "expiring": 1, "in force": 2, "closed": 3}
+        return sorted(out, key=lambda e: (order[e["status"]], e["expires_on"], e["id"]))
+
+    def accept_risk(self, user: str, form: dict) -> int:
+        """A reviewer records a written risk acceptance. The approver is the signed-in reviewer."""
+        self._require_reviewer_for_exception(user, None, "accept_risk")
+        t = self._text
+        owner = t(form, "owner", "Owner", 3, 100)
+        rid_raw = str(form.get("request_id", "")).strip()
+        rid = None
+        if rid_raw:
+            if not rid_raw.isdigit() or len(rid_raw) > 9:
+                raise PolicyError("The linked request must be a request number.")
+            req = self.store.get_request(int(rid_raw))
+            if req is None:
+                raise PolicyError("The linked request was not found.")
+            if req["state"] not in ("approved", "conditional"):
+                raise PolicyError("A risk acceptance links to an approved tool, or to no request at all.")
+            rid = req["id"]
+            if req["requester"] == user:
+                self.store.record_event(user, "denied.own_request", rid, {"attempted": "accept_risk"})
+                raise PolicyError("You can't accept a risk on your own request.", 403)
+        clean = {
+            "title": t(form, "title", "Title", 5, 100),
+            "risk": t(form, "risk", "The risk", 20),
+            "owner": owner,
+            "compensating_control": t(form, "compensating_control", "Compensating control", 20),
+            "expires_on": self._future_date(form.get("expires_on", ""), "Expiry date"),
+            "request_id": rid,
+        }
+        self._not_the_owner(user, owner, "accept_risk")
+        return self.store.create_exception(user, clean)
+
+    def renew_exception(self, user: str, eid: int, form: dict) -> None:
+        """Extend an acceptance, including one that has already reopened. The renewing reviewer becomes the approver."""
+        e = self._require_reviewer_for_exception(user, eid, "renew_exception")
+        if e["status"] == "closed":
+            raise PolicyError("A closed risk acceptance can't be renewed. Record a new one.")
+        self._not_the_owner(user, e["owner"], "renew_exception")
+        reason = self._text(form, "reason", "Reason for renewing", 10, 500)
+        self.store.renew_exception(eid, user, self._future_date(form.get("expires_on", ""), "New expiry date"), reason)
+
+    def close_exception(self, user: str, eid: int, form: dict) -> None:
+        """End an acceptance because the risk is gone, engineered out or no longer wanted."""
+        e = self._require_reviewer_for_exception(user, eid, "close_exception")
+        if e["status"] == "closed":
+            raise PolicyError("This risk acceptance is already closed.")
+        self.store.close_exception(eid, user, self._text(form, "reason", "Reason for closing", 10, 500))
 
     # ---- model cards and use case records ---------------------------------
     @staticmethod
