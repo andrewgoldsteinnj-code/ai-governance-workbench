@@ -71,3 +71,21 @@ def test_kit_uses_only_reserved_domains_and_links_to_each_file():
     for name in ("intake-form", "tiering-sheet", "vendor-triage", "control-checklist", "risk-memo"):
         assert f"]({name}.md)" in readme, name
     assert "reviewed by Andrew Goldstein" in readme
+
+
+def test_routine_templates_has_ten_numbered_templates_and_the_safety_rules():
+    text = (KIT / "routine-templates.md").read_text(encoding="utf-8")
+    nums = [int(n) for n in re.findall(r"^## (\d+)\. ", text, re.M)]
+    assert nums == list(range(1, 11))
+    assert "Never paste real customer, employee or borrower data" in text
+    assert "acceptable use policy" in text
+    domains = set(re.findall(r"@([a-z0-9.-]+[a-z0-9])", text))
+    assert all(d.endswith(".example") for d in domains), domains
+
+
+def test_friday_scan_says_what_it_read_and_links_resolve():
+    text = (KIT / "friday-scan.md").read_text(encoding="utf-8")
+    for q in ("What changed?", "Does it touch us?", "Who needs to know?"):
+        assert q in text
+    assert "secondary sources only" in text
+    assert "Assumption: it runs Fridays at about 9 AM Eastern" in text

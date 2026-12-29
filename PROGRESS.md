@@ -103,3 +103,6 @@
 
 ## 2026-12-29: deploy hardening (repo side)
 - Added secrets and deps steps to `cloudbuild.yaml`, `deploy/cloudbuild-osv.sh`, digest-pinned every image and the Dockerfile base, tests in `tests/test_cloudbuild.py`. DECISIONS D22. Not run on Google Cloud. The GCP-side steps are listed in the PR.
+
+## 2026-12-25: routine templates and Friday scan
+- Added `firstweek/routine-templates.md` (ten templates) and `firstweek/friday-scan.md` (method, source list, issue 1), linked from the kit README, with two tests. Docs only. See D20.
