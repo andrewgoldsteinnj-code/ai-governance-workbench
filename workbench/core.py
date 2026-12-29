@@ -26,6 +26,7 @@ CONTRACT_REVIEW_MONTHS = 12  # a vendor contract review older than this is stale
 MAX_COST_USD = 100_000_000
 MAX_EXCEPTION_DAYS = 180    # a risk acceptance can run at most this long before someone must accept it again (D20)
 EXCEPTION_SOON_DAYS = 30    # an acceptance ending within this many days counts as expiring
+DECISION_TARGET_DAYS = 10   # a decision slower than this counts as slow (judgment call, D23)
 REPEAT_RENEWALS = 2         # an acceptance renewed this many times is flagged: it may be a permanent exception
 DEMO_REQUESTER = "demo.requester@example.test"
 DEMO_REVIEWER = "demo.reviewer@example.test"
@@ -88,6 +89,7 @@ class Workbench:
             "denied_attempts": self.store.count_audit("denied."),
             **self._record_counts(inventory),
             **self._exception_counts(),
+            **self._latency_counts(inventory),
             "audit_chain_ok": self.store.verify_audit()[0],
         }
 
@@ -102,6 +104,18 @@ class Workbench:
             "vendors_high_no_exit": sum(v["high_no_exit"] for v in vendors),
             "vendors_concentrated": sum(v["concentration"] for v in vendors),
             "vendors_contract_stale": sum(v["contract_stale"] for v in vendors),
+        }
+
+    def _latency_counts(self, inventory: list[dict]) -> dict:
+        days = sorted(self.store.decision_days())
+        mid = len(days) // 2
+        median = None if not days else round(days[mid] if len(days) % 2 else (days[mid - 1] + days[mid]) / 2, 1)
+        return {
+            "decided_count": len(days),
+            "median_days_to_decision": median,
+            "slow_decisions": sum(d > DECISION_TARGET_DAYS for d in days),
+            "approvals_decided": len(inventory),
+            "clean_passes": sum(not r["hard_stops"] and not r["risk_acceptance"] for r in inventory),
         }
 
     def _exception_counts(self) -> dict:
@@ -131,6 +145,15 @@ class Workbench:
              "note": "Every request ever submitted."},
             {"label": "Open requests", "value": k["open_count"], "status": None,
              "note": f"Submitted or assessed, no decision yet. Stale means older than {STALE_OPEN_DAYS} days."},
+            {"label": "Median days from request to decision", "value": k["median_days_to_decision"], "status": None,
+             "note": f"From the audit log, over {k['decided_count']} decided request(s). None means no decision yet."},
+            {"label": f"Decisions that took more than {DECISION_TARGET_DAYS} days", "value": k["slow_decisions"],
+             "status": level(k["slow_decisions"] >= STALE_RED_COUNT, k["slow_decisions"] > 0),
+             "note": "Reviewers may be the bottleneck. The 10 day target is a judgment call."},
+            {"label": "Approvals with no hard stop and no risk acceptance",
+             "value": None if not k["approvals_decided"] else f"{k['clean_passes']} of {k['approvals_decided']}",
+             "status": None,
+             "note": "Tools that cleared every check with nothing waived. A proxy for how much of review could be routine."},
             {"label": "Stale open requests", "value": k["open_stale"],
              "status": level(k["open_stale"] >= STALE_RED_COUNT, k["open_stale"] > 0),
              "note": "People are waiting on a reviewer."},
