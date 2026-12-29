@@ -1,12 +1,12 @@
 # Routine templates
 
-Ten templates for the work that repeats: new requests, "can I use this tool?", chasing evidence, the risk log, the weekly note, the team check-in, indicators, access and vendor reviews, and the committee update. They are drafts for a person to edit and send. They are not approved wording from any employer.
+Ten templates for the work that repeats: new requests, "can I use this tool?", chasing evidence, the risk log, the weekly note, the team check-in, indicators, access and vendor reviews, and the committee update. They are drafts for a person to edit and send. They are not approved wording from any organization.
 
 ## How to use these
 
 - You send it, so you own it. Read the whole thing, change at least one line into your own words, and check every fact in the brackets.
 - Never paste real customer, employee or borrower data, or a real contract, into an AI tool to get a draft. Use placeholders and fill them in yourself.
-- Before using any of this at a job, check it against that employer's acceptable use policy and ask whoever owns it which AI tools are approved for drafting. Until then these are samples.
+- Before using any of this in a real organization, check it against that organization's acceptable use policy and ask whoever owns it which AI tools are approved for drafting. Until then these are samples.
 - Anything that is a decision, a risk acceptance or a legal question is not a template job. Use the [one-page memo](risk-memo.md) or escalate.
 
 ## Which kind of work is it

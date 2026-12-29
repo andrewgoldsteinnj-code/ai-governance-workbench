@@ -7,7 +7,7 @@ Assumption: it runs Fridays at about 9 AM Eastern. No time was given, so that is
 ## The three questions
 
 1. **What changed?** One sentence per item, with the date and the source.
-2. **Does it touch us?** Say which of our tools, vendors or tiers it could affect, or say it doesn't. "Us" here means a lender or servicer using AI tools like the ones in this workbench. That is an assumption, not a fact about any employer.
+2. **Does it touch us?** Say which of our tools, vendors or tiers it could affect, or say it doesn't. "Us" here means a lender or servicer using AI tools like the ones in this workbench. That is an assumption, not a fact about any organization.
 3. **Who needs to know?** A named role and what you want from them: decide, read, or nothing yet.
 
 ## Sources, in the order to trust them
@@ -45,7 +45,7 @@ Confidence for everything below: secondary sources only. The primary text was no
 
 **3. Bank model risk guidance leaves out generative and agentic AI.** Secondary sources say SR 26-2 was issued on 17 April 2026, replaces SR 11-7, and says in a footnote that generative and agentic AI are outside its scope, leaving banks to apply their own governance. Touches us: yes. Our LLM tools and agents have no model validation standard to point to, so the use case tiering and control checklist carry the load. Tell: model risk lead, to read. Sources: [Fiddler](https://www.fiddler.ai/blog/sr-26-2-model-risk-management-guidance), [CIMCON](https://cimcon.com/sr-26-2-regulates-your-models-not-your-ai-agents-what-banks-need-to-know/).
 
-**4. FHFA AI bulletin, AB 2022-02.** Issued 10 February 2022 for Fannie Mae and Freddie Mac. It asks for a risk-based approach, with more care for higher-risk uses. Search results did not show whether it was replaced or updated since. Touches us: only for a GSE-facing role. Tell: nobody yet. Check next week: the FHFA page for newer bulletins. Source: [FHFA](https://fhfa.gov/advisory-bulletin/ab-2022-02).
+**4. FHFA AI bulletin, AB 2022-02.** Issued 10 February 2022 for Fannie Mae and Freddie Mac. It asks for a risk-based approach, with more care for higher-risk uses. Search results did not show whether it was replaced or updated since. Touches us: only for a team whose work touches those two. Tell: nobody yet. Check next week: the FHFA page for newer bulletins. Source: [FHFA](https://fhfa.gov/advisory-bulletin/ab-2022-02).
 
 **5. Federal preemption and New York.** A 23 December outlook says no federal AI statute or preemption exists, and a March 2026 White House framework only recommends it. The same summaries say the FTC has proposed a policy statement on preemption and that the NY financial regulator opened a request for information on consumer-facing agentic AI, with comments due 16 February 2027. Those two are single-source and unconfirmed. Touches us: possibly, if a tool talks to customers. Tell: nobody yet. Sources: [National Law Review](https://natlawreview.com/article/ai-fintech-consumer-financial-services-and-small-business-finance-looking-ahead), [The Financial Brand](https://thefinancialbrand.com/news/banking-technology/federal-preemption-bank-artificial-intelligence-197794).
 
