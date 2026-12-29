@@ -18,6 +18,8 @@ const norm = (v) => JSON.stringify(sortDeep(v));
 const REQUEST_FIELDS = ["id", "created_at", "requester", "tool_name", "vendor", "use_case", "data_classes", "autonomy", "scope",
   "inherent_tier", "state", "final_tier", "answers", "vendor_risk_pct", "vendor_tier", "hard_stops", "assessed_by",
   "decision_by", "decision_note", "risk_acceptance", "review_due"];
+const EXCEPTION_FIELDS = ["id", "request_id", "title", "risk", "owner", "approver", "compensating_control", "expires_on",
+  "status", "renewals", "closed_by", "close_note", "days_left", "tool_name"];
 const AUDIT_FIELDS = ["id", "ts", "actor", "action", "request_id", "detail", "prev_hash", "hash"];
 
 async function main() {
@@ -47,6 +49,9 @@ async function main() {
       try {
         if (step.op === "submit") await wb.submit(step.user, step.form);
         else if (step.op === "assess") await wb.assess(step.user, step.rid, step.form);
+        else if (step.op === "accept") await wb.acceptRisk(step.user, step.form);
+        else if (step.op === "renew") await wb.renewException(step.user, step.eid, step.form);
+        else if (step.op === "close") await wb.closeException(step.user, step.eid, step.form);
         else await wb.decide(step.user, step.rid, step.decision, step.note, step.risk_acceptance);
         results.push({ ok: true });
       } catch (e) {
@@ -68,6 +73,27 @@ async function main() {
     if (norm(audit) !== norm(s.audit)) {
       const i = audit.findIndex((r, k) => norm(r) !== norm(s.audit[k]));
       bad.push(`scenario ${n}: audit row ${i} differs: js ${norm(audit[i])} py ${norm(s.audit[i])}`);
+    }
+    // Key risk indicators and the register at later dates, so acceptances expire and reopen.
+    const pyNotInLab = new Set(golden.not_in_lab);
+    for (const snap of s.snapshots) {
+      now = new Date(snap.now);
+      const rows = await wb.kriRows();
+      const pyByLabel = new Map(snap.kri.map((r) => [r.label, r]));
+      checks++;
+      const missing = snap.kri.filter((r) => !pyNotInLab.has(r.label) && !rows.some((j) => j.label === r.label));
+      if (missing.length || rows.some((j) => !pyByLabel.has(j.label))) bad.push(`scenario ${n} at ${snap.now}: the lab and the app show different indicators`);
+      for (const j of rows) {
+        const p = pyByLabel.get(j.label);
+        if (!p) continue;
+        checks++;
+        if (norm({ v: j.value, s: j.status, n: j.note }) !== norm({ v: p.value, s: p.status, n: p.note })) {
+          bad.push(`scenario ${n} at ${snap.now}: indicator "${j.label}": js ${JSON.stringify([j.value, j.status, j.note])} py ${JSON.stringify([p.value, p.status, p.note])}`);
+        }
+      }
+      const ex = wb.exceptions().map((e) => Object.fromEntries(EXCEPTION_FIELDS.map((f) => [f, e[f]])));
+      checks++;
+      if (norm(ex) !== norm(snap.exceptions)) bad.push(`scenario ${n} at ${snap.now}: the register differs: js ${norm(ex).slice(0, 300)} py ${norm(snap.exceptions).slice(0, 300)}`);
     }
     checks++;
     const v = await wb.verifyAudit();

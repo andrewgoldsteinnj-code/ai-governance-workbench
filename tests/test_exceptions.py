@@ -63,8 +63,22 @@ def test_a_reviewer_records_an_acceptance_and_it_is_audited(wb):
         REVIEWER, OWNER, "open", "2027-03-01", 0)
     assert actions(wb) == ["exception.accepted"]
     detail = wb.store.audit_rows()[0]["detail"]
-    assert OWNER in detail and "2027-03-01" in detail
+    assert OWNER in detail and "2027-03-01" in detail and '"exception_id":1' in detail
     assert "leak a document" not in detail  # the audit line carries no free text from the risk
+
+
+def test_audit_request_column_is_the_linked_request_not_the_acceptance_id(wb):
+    rid = approved_request(wb)
+    wb.accept_risk(REVIEWER2, {**RISK, "request_id": str(rid)})
+    wb.accept_risk(REVIEWER2, RISK)
+    rows = [r for r in wb.store.audit_rows() if r["action"] == "exception.accepted"]
+    assert [r["request_id"] for r in reversed(rows)] == [rid, None]
+
+
+def test_only_a_plain_iso_date_is_read(wb):
+    for bad in ("20270301", "2027-W09-1", "2027-3-1", " ", "2027-03-01T00:00"):
+        with pytest.raises(PolicyError):
+            wb.accept_risk(REVIEWER, {**RISK, "expires_on": bad})
 
 
 def test_the_approver_is_the_signed_in_reviewer_not_a_form_field(wb):

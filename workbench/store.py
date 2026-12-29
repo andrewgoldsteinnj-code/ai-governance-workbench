@@ -302,8 +302,9 @@ class Store:
             )
             eid = cur.lastrowid
             # The audit line has ids, the owner and dates only. The free text stays in the table.
-            self._audit(c, approver, "exception.accepted", eid,
-                        {"request_id": e["request_id"], "owner": e["owner"], "expires_on": e["expires_on"]})
+            # The audit "request" column holds the linked request, not the acceptance's own id.
+            self._audit(c, approver, "exception.accepted", e["request_id"],
+                        {"exception_id": eid, "owner": e["owner"], "expires_on": e["expires_on"]})
             return eid
 
     def get_exception(self, eid: int) -> dict | None:
@@ -318,20 +319,21 @@ class Store:
 
     def renew_exception(self, eid: int, approver: str, expires_on: str, reason: str) -> None:
         with self._tx() as c:
-            old = c.execute("SELECT expires_on, approver FROM exceptions WHERE id = ?", (eid,)).fetchone()
+            old = c.execute("SELECT expires_on, approver, request_id FROM exceptions WHERE id = ?", (eid,)).fetchone()
             c.execute(
                 "UPDATE exceptions SET expires_on=?, approver=?, renewals=renewals+1, renewal_reason=?,"
                 " updated_at=? WHERE id=?", (expires_on, approver, reason, self.now(), eid))
-            self._audit(c, approver, "exception.renewed", eid,
-                        {"from_expiry": old["expires_on"], "to_expiry": expires_on,
+            self._audit(c, approver, "exception.renewed", old["request_id"],
+                        {"exception_id": eid, "from_expiry": old["expires_on"], "to_expiry": expires_on,
                          "previous_approver": old["approver"]})
 
     def close_exception(self, eid: int, user: str, note: str) -> None:
         with self._tx() as c:
             now = self.now()
+            old = c.execute("SELECT request_id FROM exceptions WHERE id = ?", (eid,)).fetchone()
             c.execute("UPDATE exceptions SET status='closed', closed_by=?, closed_at=?, close_note=?,"
                       " updated_at=? WHERE id=?", (user, now, note, now, eid))
-            self._audit(c, user, "exception.closed", eid, {})
+            self._audit(c, user, "exception.closed", old["request_id"], {"exception_id": eid})
 
     # ---- audit ----------------------------------------------------------
     def count_audit(self, action_prefix: str) -> int:

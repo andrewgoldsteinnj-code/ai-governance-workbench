@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import calendar
 import csv
+import re
 from datetime import date
 from pathlib import Path
 
@@ -203,8 +204,12 @@ class Workbench:
     # ---- risk acceptances (exceptions) ------------------------------------
     def _future_date(self, raw, label: str) -> str:
         today = date.fromisoformat(self.store.now()[:10])
+        raw = str(raw).strip()
         try:
-            d = date.fromisoformat(str(raw).strip())
+            # Only YYYY-MM-DD. Python also reads forms like 20270301, which the browser lab would refuse.
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", raw):
+                raise ValueError(raw)
+            d = date.fromisoformat(raw)
         except ValueError:
             raise PolicyError(f"{label} must be a date like 2027-03-01.") from None
         if d <= today:
