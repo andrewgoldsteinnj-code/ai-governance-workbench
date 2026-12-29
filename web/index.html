@@ -18,6 +18,8 @@
     <select id="who"></select>
     <button type="button" id="reset">Start over</button>
   </div>
+  <p class="meta"><span id="clock"></span>
+    <button type="button" id="c-30">+30 days</button><button type="button" id="c-90">+90 days</button><button type="button" id="c-180">+180 days</button><button type="button" id="c-back">Real date</button></p>
   <p class="meta" id="role-note"></p>
   <div id="message" class="message" role="status" aria-live="polite" hidden></div>
 
@@ -46,8 +48,20 @@
     <div id="inventory"></div>
   </section>
 
+  <section aria-labelledby="exc-h">
+    <h2 id="exc-h">4. Risk acceptances</h2>
+    <p class="meta">A reviewer can accept a risk for a limited time. It needs an owner who is not the approver, a compensating control and an end date within 180 days. Nothing happens on that date: the page works it out when you look, so a lapsed one shows as reopened until someone renews or closes it. Use the clock buttons above to watch that happen.</p>
+    <div id="exceptions"></div>
+  </section>
+
+  <section aria-labelledby="kri-h">
+    <h2 id="kri-h">5. Key risk indicators</h2>
+    <p class="meta">Computed from the requests, the audit log and the acceptances above. The thresholds are judgment calls.</p>
+    <div id="kri"></div>
+  </section>
+
   <section aria-labelledby="audit-h">
-    <h2 id="audit-h">4. Audit log</h2>
+    <h2 id="audit-h">6. Audit log</h2>
     <p class="meta">Each entry holds the SHA-256 hash of the one before it. Edit or remove an entry and the chain breaks.</p>
     <p id="chain" class="chain" aria-live="polite"></p>
     <p>
@@ -58,7 +72,7 @@
   </section>
 
   <footer>
-    <p>Every person, vendor and tool here is fictional. This page runs a JavaScript copy of the app's rules (tiers, the 34-question scorer, who may do what, the hash chain), not the web app itself. It leaves out key risk indicators, model cards, vendor records, the cost pages and the Bedrock gateway. Real sign-in, storage and the cloud deployments are not here.</p>
+    <p>Every person, vendor and tool here is fictional. This page runs a JavaScript copy of the app's rules (tiers, the 34-question scorer, who may do what, the hash chain), not the web app itself. It includes the risk acceptance register and the indicators that depend on only requests, the audit log and acceptances. It leaves out model cards, vendor records, the cost pages, the vendor and model indicators and the Bedrock gateway. Real sign-in, storage and the cloud deployments are not here.</p>
     <p>The audit chain shows edits and removals in the middle. It can't stop someone who can rewrite the whole log, which the project README says too. Tier rules, weights and review intervals are one practitioner's judgment, not tested against real reviews. Built with Claude Code and reviewed by Andrew Goldstein. <a href="https://github.com/andrewgoldsteinnj-code/ai-governance-workbench">Code on GitHub</a>.</p>
   </footer>
 </main>

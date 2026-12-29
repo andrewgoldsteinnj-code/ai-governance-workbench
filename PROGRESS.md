@@ -112,3 +112,6 @@
 
 ## 2026-12-29: review-latency and clean-pass KRIs
 - Added `Store.decision_days`, three KRI rows (median days to decision, decisions over 10 days, approvals with nothing waived), tests in `tests/test_latency_kri.py` written first. DECISIONS D23. Stacked on the risk acceptance branch.
+
+## 2026-12-29: browser lab register and indicators
+- `web/engine.js` and `web/app.js` gained the risk acceptance register, a table of 20 indicators and a clock control. Parity test extended (register scenario with snapshots on every day 0 to 80, random acceptances, indicator comparison). Fixed the audit request column on acceptance rows and made the expiry date strict YYYY-MM-DD in the app. DECISIONS D24. The five indicators about model cards, cost and vendors are still left out of the lab.

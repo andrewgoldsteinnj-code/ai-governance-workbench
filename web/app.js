@@ -24,7 +24,8 @@
   }
   const text = (s) => document.createTextNode(String(s));
 
-  let wb, user, selected, answers, busy = false;
+  let wb, user, selected, answers, busy = false, offsetDays = 0;
+  const DAY_MS = 86400000;
 
   // ---- starting state: two requests already decided, like the recorded demo -----
   async function seed() {
@@ -60,7 +61,8 @@
   }
 
   async function reset() {
-    wb = new E.Workbench(D, REVIEWERS);
+    offsetDays = 0;
+    wb = new E.Workbench(D, REVIEWERS, { clock: () => new Date(Date.now() + offsetDays * DAY_MS) });
     selected = null;
     answers = blankAnswers();
     await seed();
@@ -229,6 +231,93 @@
     ]));
   }
 
+
+  // ---- risk acceptances ----------------------------------------------------------------------
+  const field = (id, label, node) => [el("label", { for: id }, [label]), node];
+
+  function acceptForm() {
+    const linked = wb.requests.filter((r) => r.state === "approved" || r.state === "conditional");
+    const link = el("select", { id: "x-request" }, [el("option", { value: "" }, ["No request (a standing exception)"])]
+      .concat(linked.map((r) => el("option", { value: String(r.id) }, [r.id + ": " + r.tool_name]))));
+    const title = el("input", { id: "x-title", value: "Pilot agent can email any customer" });
+    const risk = el("textarea", { id: "x-risk", rows: "2" }, []);
+    risk.value = "The pilot agent can send email to any customer address, so a wrong or manipulated draft could go out.";
+    const owner = el("input", { id: "x-owner", value: "Pat Owner" });
+    const control = el("textarea", { id: "x-control", rows: "2" }, []);
+    control.value = "A person reads every draft before it is sent, and the agent has no access to the customer list export.";
+    const expires = el("input", { id: "x-expires", value: E.addDays(wb.today(), 90) });
+    const go = el("button", { type: "button" }, ["Record the acceptance"]);
+    go.addEventListener("click", () => {
+      attempt(() => wb.acceptRisk(user, { title: title.value, risk: risk.value, owner: owner.value,
+        compensating_control: control.value, expires_on: expires.value, request_id: link.value }),
+        (id) => "Risk acceptance " + id + " recorded. You are its approver, and it runs out on " + expires.value.trim() + ".");
+    });
+    return el("details", {}, [el("summary", {}, ["Record a new risk acceptance"]), el("div", { class: "card" }, [
+      ...field("x-title", "Title", title), ...field("x-risk", "The risk being accepted (at least 20 characters)", risk),
+      ...field("x-owner", "Owner of the risk (not you)", owner), ...field("x-control", "Compensating control (at least 20 characters)", control),
+      ...field("x-expires", "Expires on (YYYY-MM-DD, at most " + 180 + " days out)", expires), ...field("x-request", "Linked approved request (not your own)", link),
+      el("p", {}, [go])])]);
+  }
+
+  function actionForm(e, kind) {
+    const reason = el("input", { id: kind + "-r-" + e.id, placeholder: "Reason, at least 10 characters" });
+    const kids = [reason];
+    let expires = null;
+    if (kind === "renew") {
+      expires = el("input", { id: "re-e-" + e.id, value: E.addDays(wb.today(), 90), "aria-label": "New expiry date" });
+      kids.unshift(expires);
+    }
+    const go = el("button", { type: "button" }, [kind === "renew" ? "Renew" : "Close"]);
+    go.addEventListener("click", () => {
+      if (kind === "renew") attempt(() => wb.renewException(user, e.id, { expires_on: expires.value, reason: reason.value }), () => "Risk acceptance " + e.id + " renewed. You are its approver now.");
+      else attempt(() => wb.closeException(user, e.id, { reason: reason.value }), () => "Risk acceptance " + e.id + " closed.");
+    });
+    return el("details", {}, [el("summary", {}, [kind === "renew" ? "Renew" : "Close"]), el("div", {}, [...kids, go])]);
+  }
+
+  function renderExceptions() {
+    const rows = wb.exceptions();
+    const kids = [];
+    if (!wb.isReviewer(user)) {
+      $("exceptions").replaceChildren(el("p", { class: "meta" }, ["Only reviewers can see or change risk acceptances. Switch to Riley or Sam."]));
+      return;
+    }
+    kids.push(acceptForm());
+    if (!rows.length) kids.push(el("p", { class: "meta" }, ["No risk acceptances yet."]));
+    else {
+      kids.push(el("table", {}, [
+        el("thead", {}, [el("tr", {}, ["#", "Title", "Owner", "Approver", "Tool", "Expires", "Status", ""].map((h) => el("th", {}, [h])))]),
+        el("tbody", {}, rows.map((e) => el("tr", {}, [
+          el("td", {}, [e.id]), el("td", {}, [e.title]), el("td", {}, [e.owner]), el("td", {}, [nameOf(e.approver)]),
+          el("td", {}, [e.tool_name || "none"]),
+          el("td", {}, [e.expires_on + (e.status === "closed" ? "" : e.days_left < 0 ? " (" + -e.days_left + " days ago)" : " (" + e.days_left + " days)")]),
+          el("td", {}, [el("span", { class: "xs " + e.status.replace(" ", "-") }, [e.status + (e.renewals ? ", renewed " + e.renewals + "x" : "")])]),
+          el("td", {}, e.status === "closed" ? [e.close_note ? "Closed: " + e.close_note : ""] : [actionForm(e, "renew"), actionForm(e, "close")]),
+        ]))),
+      ]));
+    }
+    $("exceptions").replaceChildren(...kids);
+  }
+
+  // ---- indicators and the clock -------------------------------------------------------------------
+  async function renderKri() {
+    const rows = await wb.kriRows();
+    const fmt = (v) => (v === null || v === undefined ? "none" : v instanceof E.PyFloat ? String(v.v) : String(v));
+    $("kri").replaceChildren(el("table", {}, [
+      el("thead", {}, [el("tr", {}, ["Indicator", "Value", "Status", "What it means"].map((h) => el("th", {}, [h])))]),
+      el("tbody", {}, rows.map((r) => el("tr", {}, [el("td", {}, [r.label]), el("td", {}, [fmt(r.value)]),
+        el("td", {}, [r.status ? el("span", { class: "xs " + r.status }, [r.status]) : ""]), el("td", { class: "meta" }, [r.note])]))),
+    ]));
+  }
+
+  function renderClock() {
+    $("clock").textContent = "Lab date: " + wb.today() + (offsetDays ? " (" + offsetDays + " days ahead of the real date)" : " (the real date)");
+  }
+  for (const [id, days] of [["c-30", 30], ["c-90", 90], ["c-180", 180]]) {
+    $(id).addEventListener("click", async () => { offsetDays += days; say("The lab clock moved forward " + days + " days. Nothing else changed.", "ok"); await render(); });
+  }
+  $("c-back").addEventListener("click", async () => { offsetDays = 0; say("The lab clock is back on the real date.", "ok"); await render(); });
+
   async function renderAudit() {
     const v = await wb.verifyAudit();
     const chain = $("chain");
@@ -250,6 +339,9 @@
     renderRequests();
     renderDetail();
     renderInventory();
+    renderExceptions();
+    renderClock();
+    await renderKri();
     await renderAudit();
     const p = PEOPLE.find((x) => x.email === user);
     $("role-note").textContent = p.role === "reviewer"
