@@ -109,3 +109,6 @@
 
 ## 2026-12-29: risk acceptance register
 - Added `exceptions` table, `Workbench.accept_risk`, `renew_exception`, `close_exception`, `exceptions()`, the reviewer-only `/exceptions` page, a nav link and four KRI rows. Tests in `tests/test_exceptions.py`, written first. DECISIONS D21. `web/` and the Docker image's file list are unchanged, but `workbench/` changed, so a merge to main deploys. No demo seed data yet.
+
+## 2026-12-29: review-latency and clean-pass KRIs
+- Added `Store.decision_days`, three KRI rows (median days to decision, decisions over 10 days, approvals with nothing waived), tests in `tests/test_latency_kri.py` written first. DECISIONS D23. Stacked on the risk acceptance branch.

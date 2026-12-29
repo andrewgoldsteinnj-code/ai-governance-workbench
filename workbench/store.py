@@ -340,6 +340,20 @@ class Store:
             return c.execute("SELECT COUNT(*) FROM audit WHERE substr(action, 1, ?) = ?",
                              (len(action_prefix), action_prefix)).fetchone()[0]
 
+    def decision_days(self) -> list[float]:
+        """Days from the request.submitted audit row to its decision row, one number per decided request."""
+        fmt = "%Y-%m-%dT%H:%M:%SZ"
+        with self._read() as c:
+            rows = c.execute(
+                "SELECT request_id, action, ts FROM audit WHERE request_id IS NOT NULL AND action IN"
+                " ('request.submitted','request.approved','request.conditional','request.rejected') ORDER BY id"
+            ).fetchall()
+        start, end = {}, {}
+        for r in rows:
+            (start if r["action"] == "request.submitted" else end).setdefault(r["request_id"], r["ts"])
+        return [(datetime.strptime(end[i], fmt) - datetime.strptime(start[i], fmt)).total_seconds() / 86400
+                for i in end if i in start]
+
     def audit_rows(self, limit: int = 500) -> list[dict]:
         with self._read() as c:
             rows = c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
