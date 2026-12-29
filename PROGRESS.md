@@ -115,3 +115,6 @@
 
 ## 2026-12-29: browser lab register and indicators
 - `web/engine.js` and `web/app.js` gained the risk acceptance register, a table of 20 indicators and a clock control. Parity test extended (register scenario with snapshots on every day 0 to 80, random acceptances, indicator comparison). Fixed the audit request column on acceptance rows and made the expiry date strict YYYY-MM-DD in the app. DECISIONS D24. The five indicators about model cards, cost and vendors are still left out of the lab.
+
+## 2026-12-29: container contract test
+- `tests/test_container.py` builds the image and checks non-root user, image contents, `/healthz` on PORT, and that a request without a token is refused. Skips without Docker. DECISIONS D25. Confirmed the Cloud Build deploy of PR 17 completed with success.
