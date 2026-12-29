@@ -118,3 +118,6 @@
 
 ## 2026-12-29: container contract test
 - `tests/test_container.py` builds the image and checks non-root user, image contents, `/healthz` on PORT, and that a request without a token is refused. Skips without Docker. DECISIONS D25. Confirmed the Cloud Build deploy of PR 17 completed with success.
+
+## 2026-12-29: sample acceptance in the browser lab
+- The lab now starts with one labelled sample risk acceptance (Clearpath retention, 60 days out) so the register is not empty. Browser lab only; the app's demo seed is unchanged. Not covered by the parity test, which starts from empty state.
