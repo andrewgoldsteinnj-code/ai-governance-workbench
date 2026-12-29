@@ -43,6 +43,14 @@
       await wb.assess(riley, rid, answerForm(D.examples[key]));
       await wb.decide(riley, rid, decision, note, "");
     }
+    // One sample acceptance, so the register is not empty. Sixty days out: use +30 days to see it expiring, +90 to see it reopened.
+    await wb.acceptRisk(riley, {
+      title: "Sample: Clearpath retention left at 90 days",
+      risk: "Clearpath keeps meeting summaries for 90 days. The shortest option is 30 days and needs a contract change that is not signed yet.",
+      owner: "Pat Owner (fictional)",
+      compensating_control: "A reviewer deletes Clearpath summaries older than 30 days by hand each month, and the team channel posts no customer data.",
+      expires_on: E.addDays(wb.today(), 60), request_id: "2",
+    });
   }
 
   function answerForm(map) {
