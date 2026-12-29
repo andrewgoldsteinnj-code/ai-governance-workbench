@@ -20,7 +20,7 @@ def step_ids():
 
 def test_tests_and_guard_run_before_the_deploy():
     ids = step_ids()
-    assert ids == ["tests", "guard-before-read", "guard-before", "build", "push", "deploy",
+    assert ids == ["tests", "secrets", "deps", "guard-before-read", "guard-before", "build", "push", "deploy",
                    "guard-after-read", "guard-after"]
 
 
@@ -155,3 +155,20 @@ def test_python_runs_only_in_python_images():
         if "cloudsdktool" in block:
             assert "python" not in block, block.splitlines()[0]
     assert "python" not in GUARD_SH.read_text().split("set -euo pipefail")[1]
+
+
+def test_every_image_is_pinned_by_digest():
+    images = re.findall(r"^\s+name: (\S+)", PIPELINE, re.M)
+    images.append(re.search(r"^FROM (\S+)", (ROOT / "Dockerfile").read_text(), re.M).group(1))
+    assert len(images) >= 9
+    for image in images:
+        assert re.search(r"@sha256:[0-9a-f]{64}$", image), image
+
+
+def test_scans_run_before_anything_is_built_or_deployed():
+    ids = step_ids()
+    assert ids.index("secrets") < ids.index("build") and ids.index("deps") < ids.index("build")
+    assert "gitleaks" in PIPELINE and "--redact" in PIPELINE
+    osv = (ROOT / "deploy" / "cloudbuild-osv.sh").read_text()
+    assert "sha256sum -c" in osv and "set -euo pipefail" in osv
+    subprocess.run(["bash", "-n", str(ROOT / "deploy" / "cloudbuild-osv.sh")], check=True)

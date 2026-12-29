@@ -100,3 +100,6 @@
 
 ## 2026-12-25: first-week kit
 - Added `firstweek/` (intake form, tiering sheet, vendor triage, control and evidence checklist, one-page risk memo with a fictional example) and `tests/test_firstweek.py`. Docs only: nothing in `workbench/` changed, `web/` unchanged, the Docker image is unchanged. The tiering matrix and the vendor triage text are tested against `workbench/risk.py` and `workbench/data/questions.csv`. See D19.
+
+## 2026-12-29: deploy hardening (repo side)
+- Added secrets and deps steps to `cloudbuild.yaml`, `deploy/cloudbuild-osv.sh`, digest-pinned every image and the Dockerfile base, tests in `tests/test_cloudbuild.py`. DECISIONS D22. Not run on Google Cloud. The GCP-side steps are listed in the PR.
