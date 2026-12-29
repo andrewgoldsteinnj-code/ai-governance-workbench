@@ -53,7 +53,9 @@ What this gives up: nothing on Google's side now stops a push to `main` that ski
 
 ## Risks and limits
 - The role list follows Google's docs and skills and worked on one real project.
-- The base images (`python:3.12-slim`, Google's builder images) are pulled by tag, not pinned by digest.
+- Every image in `cloudbuild.yaml` and the `Dockerfile` is pinned by digest (looked up Dec 29, 2026). A pinned image stops getting security fixes until someone bumps it, so Dependabot or a monthly check has to do that. Dependabot's Docker support reads the `Dockerfile` only, not `cloudbuild.yaml`, so the build images are bumped by hand.
+- The build now runs a secret scan (gitleaks, over the checked-out files, not the git history) and a dependency scan (OSV-Scanner, pinned and checksum checked, on `requirements-dev.txt`) before it builds. Neither has run on Google Cloud yet. The dependency scan downloads one binary from GitHub at build time.
+- Still on the GCP side, for Andrew: give the build its own least-privilege service account and check the roles of the default compute account the service runs as (see NEXT.md).
 - Without the approval step, a push to `main` deploys. Review happens at the yes in chat, before the merge.
 - The trigger's GitHub token in Secret Manager can read the repos you allowed the app to see.
 

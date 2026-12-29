@@ -5,6 +5,7 @@
 # It changes the code only. The sign-in settings, the allowlist and who may open the app stay as
 # they are on the service, and the guard refuses to deploy if the service is public or not in
 # googleiam mode. It never creates a service. Not yet run on Google Cloud.
+# Every build image is pinned by digest (looked up Dec 29, 2026; bump them on purpose, see docs/gcp-deploy-pipeline.md).
 substitutions:
   _SERVICE: ai-workbench
   _REGION: us-central1
@@ -20,30 +21,41 @@ timeout: 900s
 
 steps:
   - id: tests
-    name: python:3.12-slim
+    name: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
     entrypoint: bash
     args: ["-c", "pip install --no-cache-dir -q -r requirements-dev.txt && pytest -q"]
 
+  # Scans of the checked-out files. Cloud Build may not include .git, so gitleaks reads the files,
+  # not the history; scripts/check.sh and CI still scan the full history. Either scan failing stops the build.
+  - id: secrets
+    name: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    args: ["dir", "--redact", "-v", "."]
+
+  - id: deps
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim@sha256:bd89cbd14d7986206031df41a7d5564983687e8e54af32fd4b8ec01a4702f51b
+    entrypoint: bash
+    args: ["deploy/cloudbuild-osv.sh"]
+
   - id: guard-before-read
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim@sha256:bd89cbd14d7986206031df41a7d5564983687e8e54af32fd4b8ec01a4702f51b
     entrypoint: bash
     args: ["deploy/cloudbuild-guard.sh", "${_SERVICE}", "${_REGION}", "${PROJECT_ID}", "/workspace/guard-before"]
 
   - id: guard-before
-    name: python:3.12-slim
+    name: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
     entrypoint: python3
     args: ["-I", "deploy/cloudbuild_guard.py", "/workspace/guard-before/service.json", "/workspace/guard-before/policy.json"]
 
   - id: build
-    name: gcr.io/cloud-builders/docker
+    name: gcr.io/cloud-builders/docker@sha256:0141d23845dcca94e67dad1edc3dab4feed7f880e55d10e5acf93545c5889fb0
     args: ["build", "--tag", "${_IMAGE}", "."]
 
   - id: push
-    name: gcr.io/cloud-builders/docker
+    name: gcr.io/cloud-builders/docker@sha256:0141d23845dcca94e67dad1edc3dab4feed7f880e55d10e5acf93545c5889fb0
     args: ["push", "${_IMAGE}"]
 
   - id: deploy
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim@sha256:bd89cbd14d7986206031df41a7d5564983687e8e54af32fd4b8ec01a4702f51b
     entrypoint: gcloud
     args:
       - run
@@ -56,11 +68,11 @@ steps:
       - --quiet
 
   - id: guard-after-read
-    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim@sha256:bd89cbd14d7986206031df41a7d5564983687e8e54af32fd4b8ec01a4702f51b
     entrypoint: bash
     args: ["deploy/cloudbuild-guard.sh", "${_SERVICE}", "${_REGION}", "${PROJECT_ID}", "/workspace/guard-after"]
 
   - id: guard-after
-    name: python:3.12-slim
+    name: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
     entrypoint: python3
     args: ["-I", "deploy/cloudbuild_guard.py", "/workspace/guard-after/service.json", "/workspace/guard-after/policy.json"]
