@@ -121,3 +121,6 @@
 
 ## 2026-12-29: sample acceptance in the browser lab
 - The lab now starts with one labelled sample risk acceptance (Clearpath retention, 60 days out) so the register is not empty. Browser lab only; the app's demo seed is unchanged. Not covered by the parity test, which starts from empty state.
+
+## 2026-12-30: lab footer
+- `web/index.html` footer now says "Built with Claude Code." The "reviewed by Andrew Goldstein" claim is dropped for the lab until he has read the risk acceptance and indicator sections. The README claim is unchanged.
